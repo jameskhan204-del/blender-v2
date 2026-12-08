@@ -15,35 +15,47 @@ def _glow(name,color,strength):
 
 
 def build_smoke_poof(location=(0,0,0),scale=1.0,name='SmokePoof'):
+    """Seven small matte white puffs, to be animated for eight frames."""
     root=wb.group(name,location,scale=scale)
     cloud=wb.material(name+' white matte','#f7f9fc',1)
-    gold=_glow(name+' yellow sparkles','#ffe047',.9)
-    # 16 interlocking, staggered puffs form a broad 3-D burst silhouette.
-    puffs=[(0,0,0,.78),(-.70,.1,.00,.69),(.70,.1,.00,.69),
-           (-1.30,0,.05,.57),(1.30,0,.05,.57),
-           (-.95,.1,.65,.64),(-.30,0,.78,.69),(.36,0,.80,.70),(.98,.1,.65,.64),
-           (-.60,.1,-.65,.62),(.05,0,-.70,.65),(.70,.1,-.65,.62),
-           (-1.42,.15,.60,.41),(1.42,.15,.60,.41),
-           (-.58,.1,1.22,.46),(.57,.1,1.24,.46)]
-    for x,y,z,r in puffs:
-        bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=r,location=(x,y,z))
-        obj=bpy.context.object; obj.name='White cartoon smoke'; obj.parent=root; obj.data.materials.append(cloud)
-        for poly in obj.data.polygons: poly.use_smooth=True
-    for x,y,z in ((-1.95,-.15,1.15),(1.95,-.15,1.15),(-1.95,-.15,-.45),(1.95,-.15,-.45),
-                  (-1.25,-.15,1.72),(1.25,-.15,1.72),(-.90,-.15,-1.18),(.90,-.15,-1.18)):
-        obj=wb.box('Yellow sparkle',(x,y,z),(.15,.15,.15),gold,root); obj.rotation_euler.y=math.pi/4
+    offsets=((-2.1,0,.35),(-1.4,-.2,.45),(-.7,.15,.35),(0,0,.45),
+             (.7,.15,.35),(1.4,-.2,.45),(2.1,0,.35))
+    for x,y,z in offsets:
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=.35,location=(x,y,z))
+        puff=bpy.context.object; puff.name='White cartoon smoke'; puff.parent=root
+        puff.data.materials.append(cloud)
+        for poly in puff.data.polygons: poly.use_smooth=True
     return root
 
 
-def build_roast_rings(location=(0,0,0),name='RoastRings'):
+def build_cartoon_ghost(location=(0,0,0),name='Cartoon ghost'):
+    """Simple rounded sheet with a scalloped hem and two black oval eyes."""
     root=wb.group(name,location)
-    cyan=_glow(name+' cyan','#7dfaff',3)
-    white=_glow(name+' white','#f7ffff',3)
-    # +Y points from the sidewalk toward the house; each ring is perpendicular to the ray.
-    for i,(distance,radius) in enumerate(((0,.48),(1.1,.60),(2.25,.74))):
-        bpy.ops.mesh.primitive_torus_add(major_segments=48,minor_segments=8,major_radius=radius,minor_radius=.045,
-                                        location=(distance,0,0),rotation=(math.pi/2,0,0))
-        obj=bpy.context.object; obj.name='Roast soundwave ring'; obj.parent=root; obj.data.materials.append(cyan if i!=1 else white)
+    white=wb.material(name+' white matte','#f6f8fc',.9)
+    black=wb.material(name+' black eyes','#141820',.85)
+    verts=[]; faces=[]; count=16
+    for row in range(3):
+        for i in range(count):
+            angle=math.tau*i/count
+            x=.46*math.sin(angle); y=.29*math.cos(angle)
+            if row==0: z=.12+(.11 if i%2 else 0)
+            elif row==1: z=.9
+            else: x*=.70; y*=.70; z=1.25
+            verts.append((x,y,z))
+    for row in range(2):
+        for i in range(count):
+            j=(i+1)%count
+            faces.append((row*count+i,row*count+j,(row+1)*count+j,(row+1)*count+i))
+    faces.append(tuple(2*count+i for i in range(count)))
+    mesh=bpy.data.meshes.new(name+' sheet'); mesh.from_pydata(verts,[],faces); mesh.update()
+    body=bpy.data.objects.new(name+' sheet',mesh); bpy.context.collection.objects.link(body)
+    body.parent=root; body.data.materials.append(white)
+    bevel=body.modifiers.new('Soft cartoon edges','BEVEL'); bevel.width=.075; bevel.segments=3
+    for x in (-.17,.17):
+        bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=1,location=(x,-.28,.87))
+        eye=bpy.context.object; eye.name='Ghost oval eye'; eye.parent=root; eye.scale=(.065,.035,.105)
+        eye.data.materials.append(black)
+        for poly in eye.data.polygons: poly.use_smooth=True
     return root
 
 

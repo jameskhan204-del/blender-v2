@@ -47,7 +47,7 @@ jobs:
           duration=subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',audio],text=True).strip()
           seconds=decimal.Decimal(duration)
           if not seconds.is_finite() or seconds <= 0: raise ValueError('Audio duration must be positive')
-          total=int((seconds*24).to_integral_value(rounding=decimal.ROUND_CEILING))
+          total=int((seconds*30).to_integral_value(rounding=decimal.ROUND_CEILING))
           if total<100 or total>999999: raise ValueError('Audio frame count is out of supported range')
           mode=os.environ['MODE']
           if mode == 'preview':
@@ -216,16 +216,16 @@ jobs:
           DURATION: ${{ needs.plan.outputs.duration }}
           SCRIPT: >-
             My brother bought a haunted house for one dollar. He pointed at the creepy cottage. I'm a billionaire landlord now. Suddenly, the house got offended. Its windows flashed yellow. Poof! It turned into a classic Roblox house. My brother laughed. Upgrades already! Poof! Now it was a giant colonial mansion. He flexed so hard his donkey cap spun around. I stepped up to roast the ghost. Bro, this house is so broke, the ghost can't pay rent! The door slammed open. My girlfriend walked out swinging her tote bag. She wasn't scared at all. She kicked the ghost out, raised the rent to five thousand dollars, and locked us outside. Now we live on the sidewalk. Would you buy a one dollar haunted house? Comment yes or no!
-        run: python3 make_captions.py --duration "$DURATION" --text "$SCRIPT" --out /tmp/captions.ass
+        run: python3 make_captions.py --duration "$DURATION" --text "$SCRIPT" --width 1080 --out /tmp/captions.ass
       - name: Encode episode with audio and captions
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |
-          FPS=$(python3 -c "import json; print(int(json.load(open('config.json'))['fps']))")
-          OUT_W=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_width']))")
-          OUT_H=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_height']))")
+          FPS=30
+          OUT_W=1080
+          OUT_H=1920
           AUDIO=$(python3 -c "import json; print(json.load(open('config.json'))['audio_path'])")
-          test "$FPS" -eq 24 && test "$OUT_W" -eq 720 && test "$OUT_H" -eq 1280 && test -f "$AUDIO"
+          test "$FPS" -eq 30 && test "$OUT_W" -eq 1080 && test "$OUT_H" -eq 1920 && test -f "$AUDIO"
           ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos,ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_01.mp4
       - uses: actions/upload-artifact@v4
         with:
