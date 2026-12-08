@@ -116,14 +116,16 @@ jobs:
               raise SystemExit(f'Frame mismatch: missing {len(expected - actual)}, unexpected {len(actual - expected)}')
           with open('config.json') as f:
               config = json.load(f)
-          with open(os.environ['GITHUB_ENV'], 'a') as f:
-              for key in ('fps', 'output_width', 'output_height'):
-                  value = int(config[key])
-                  if value <= 0:
-                      raise ValueError(f'{key} must be positive')
-                  print(f'{key.upper()}={value}', file=f)
+          for key in ('fps', 'output_width', 'output_height'):
+              if int(config[key]) <= 0:
+                  raise ValueError(f'{key} must be positive')
           PY
-          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -frames:v "$FRAMES" -vf "scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT}:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -an test_v2.mp4
+          FPS=$(python3 -c "import json; print(int(json.load(open('config.json'))['fps']))")
+          OUT_W=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_width']))")
+          OUT_H=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_height']))")
+          test -n "$FPS" && test -n "$OUT_W" && test -n "$OUT_H"
+          echo "FPS=$FPS OUT_W=$OUT_W OUT_H=$OUT_H"
+          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -frames:v "$FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -an test_v2.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: test_v2.mp4
