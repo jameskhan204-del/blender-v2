@@ -13,7 +13,9 @@ from hero_red import build_hero_red
 from faces import set_face_timeline, save_contact_sheet
 import world_base as world
 from props.tree_oak import build_tree_oak
-from structures.house_colonial import build_house_colonial
+from structures.restaurant_mcdonalds import build_restaurant_mcdonalds
+from structures.house_village import build_house_village
+from structures.house_classic_roblox import build_house_classic_roblox
 
 
 def main():
@@ -50,35 +52,40 @@ def main():
     hero = build_hero_red()
     h = world.lock_hero_scale(hero['root'])
     layout = world.build_suburban_world(style='day')
-    build_house_colonial(location=(0, layout['house_y'], 0))
-    build_tree_oak(location=(-7.0*h, layout['house_y']+1.2*h, 0),
-                   rot_z=.28, scale_mult=1.0, leaf_tint=(1.0,1.0,1.0), name='Oak Left')
-    build_tree_oak(location=(6.8*h, layout['house_y']+1.3*h, 0),
-                   rot_z=-.65, scale_mult=.9, leaf_tint=(.94,1.0,.92), name='Oak Right')
-    # Hero stands on the camera-side sidewalk as a scale reference.
-    hero['root'].location.x = -.60*h
-    hero['root'].location.y = layout['near_sidewalk_y']
+    # Separate lots along the same street, all front facades face negative Y.
+    y = layout['house_y']
+    build_restaurant_mcdonalds(location=(-26, y, 0))
+    build_house_village(location=(0, y, 0))
+    build_house_classic_roblox(location=(26, y, 0))
+    build_tree_oak(location=(-13, y+1.2*h, 0), rot_z=.28, name='Oak between restaurant and village')
+    build_tree_oak(location=(13, y+1.2*h, 0), rot_z=-.65, name='Oak between village and classic')
+    set_face_timeline(hero['face_map'], [(1,'smile'), (17,'smirk'), (33,'shocked')])
     hero['root'].location.z += .06
     hero['root'].rotation_euler.z = -.12
-    set_face_timeline(hero['face_map'], [(1,'smile'), (17,'smirk'), (33,'shocked')])
 
-    # Wide portrait establishing shot: the near Hero stays prominent while the
-    # perspective includes the full house, chimney and framing trees behind him.
-    camera_target = Vector((0, 4.0*h, 2.55*h))
-    bpy.ops.object.camera_add(location=(0, -8.1*h, 1.75*h))
+    # Wide portrait establishing shots. Identical poses across each interval,
+    # with stepwise cuts; spacious lens and distance leave both hero and roof in frame.
+    bpy.ops.object.camera_add()
     camera = bpy.context.object
     camera.name = 'Camera'
-    camera.rotation_euler = (camera_target - camera.location).to_track_quat('-Z', 'Y').to_euler()
     camera.data.lens = 17
     camera.data.sensor_fit = 'VERTICAL'
+    camera.data.clip_end = 500
     camera.data.dof.use_dof = False
     scene.camera = camera
-    camera.keyframe_insert(data_path='location', frame=1)
-    camera.location.y += .20*h
-    camera.keyframe_insert(data_path='location', frame=frames)
-    for fcurve in camera.animation_data.action.fcurves:
-        for key in fcurve.keyframe_points:
-            key.interpolation='LINEAR'
+    for frame,x in ((1,-26),(17,0),(33,26)):
+        hero['root'].location.x = x - .7*h
+        hero['root'].location.y = layout['near_sidewalk_y']
+        hero['root'].keyframe_insert(data_path='location',frame=frame)
+        camera.location = (x, y-27*h, 6.4*h)
+        target = Vector((x, y-1.0*h, 3.3*h))
+        camera.rotation_euler = (target-camera.location).to_track_quat('-Z','Y').to_euler()
+        camera.keyframe_insert(data_path='location',frame=frame)
+        camera.keyframe_insert(data_path='rotation_euler',frame=frame)
+    for animated in (camera,hero['root']):
+        for fcurve in animated.animation_data.action.fcurves:
+            for key in fcurve.keyframe_points:
+                key.interpolation = 'CONSTANT'
 
     output = Path(opts.out_dir)
     output.mkdir(parents=True, exist_ok=True)
