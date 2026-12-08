@@ -52,7 +52,7 @@ jobs:
                   frames=positions[i::8]
                   pieces.append({'index':i,'start':min(frames),'end':max(frames),'frames':','.join(map(str,frames))})
           elif mode == 'full':
-              pieces=[{'index':i,'start':i*total//8+1,'end':(i+1)*total//8,'frames':''} for i in range(8)]
+              pieces=[{'index':i,'start':i*total//16+1,'end':(i+1)*total//16,'frames':''} for i in range(16)]
           else: raise ValueError('Unknown mode: '+mode)
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
               print('matrix='+json.dumps({'include':pieces},separators=(',',':')),file=out)
@@ -183,7 +183,7 @@ jobs:
           import collections, os
           from pathlib import Path
           root=Path('/tmp/shards')
-          expected_dirs={f'frames-part-{i}' for i in range(8)}
+          expected_dirs={f'frames-part-{i}' for i in range(16)}
           dirs={p.name for p in root.iterdir() if p.is_dir()}
           if dirs!=expected_dirs: raise ValueError(f'Shard directories mismatch: {dirs} vs {expected_dirs}')
           frames=list(root.rglob('*.png'))
