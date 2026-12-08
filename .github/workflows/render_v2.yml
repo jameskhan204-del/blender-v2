@@ -1,0 +1,129 @@
+name: Render Blender v2
+
+on:
+  workflow_dispatch:
+    inputs:
+      frames:
+        description: 'Frame count (blank uses config.json)'
+        required: false
+        type: string
+      shards:
+        description: 'Parallel shards (blank uses config.json)'
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+      frames: ${{ steps.plan.outputs.frames }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: plan
+        env:
+          FRAMES_INPUT: ${{ inputs.frames }}
+          SHARDS_INPUT: ${{ inputs.shards }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          with open('config.json') as f:
+              config = json.load(f)
+          def positive_integer(text, name):
+              if not text.isascii() or not text.isdecimal():
+                  raise ValueError(f'{name} must be a positive integer')
+              return int(text)
+          frames = positive_integer(os.environ['FRAMES_INPUT'] or str(config['frames']), 'frames')
+          shards = positive_integer(os.environ['SHARDS_INPUT'] or str(config['shards']), 'shards')
+          if not 1 <= frames <= 999999 or not 1 <= shards <= min(frames, 256):
+              raise ValueError('Require 1 <= frames <= 999999 and 1 <= shards <= min(frames, 256)')
+          ranges = []
+          for i in range(shards):
+              start = i * frames // shards + 1
+              end = (i + 1) * frames // shards
+              ranges.append({'index': i, 'start': start, 'end': end})
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              print('matrix=' + json.dumps({'include': ranges}, separators=(',', ':')), file=f)
+              print('frames=' + str(frames), file=f)
+          PY
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        id: blender-cache
+        with:
+          path: blender-4.2.3-linux-x64.tar.xz
+          key: blender-4.2.3-linux-x64-tar-v1
+      - name: Download Blender on cache miss
+        if: steps.blender-cache.outputs.cache-hit != 'true'
+        run: curl --fail --location --retry 3 --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+      - name: Extract and render shard
+        env:
+          FRAMES: ${{ needs.plan.outputs.frames }}
+          START: ${{ matrix.start }}
+          END: ${{ matrix.end }}
+        run: |
+          tar -xf blender-4.2.3-linux-x64.tar.xz
+          python3 - <<'PY'
+          import json, os
+          with open('config.json') as f:
+              config = json.load(f)
+          config['frames'] = int(os.environ['FRAMES'])
+          with open('render-config.json', 'w') as f:
+              json.dump(config, f)
+          PY
+          ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --out-dir png --config render-config.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: png-shard-${{ matrix.index }}
+          path: png/*.png
+          if-no-files-found: error
+          retention-days: 1
+
+  mux:
+    needs: [plan, render]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: png-shard-*
+          path: png
+          merge-multiple: true
+      - name: Verify frames and encode
+        env:
+          FRAMES: ${{ needs.plan.outputs.frames }}
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          frames = int(os.environ['FRAMES'])
+          expected = {f'{i:06d}.png' for i in range(1, frames + 1)}
+          actual = {p.name for p in Path('png').glob('*.png')}
+          if actual != expected:
+              raise SystemExit(f'Frame mismatch: missing {len(expected - actual)}, unexpected {len(actual - expected)}')
+          with open('config.json') as f:
+              config = json.load(f)
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              for key in ('fps', 'output_width', 'output_height'):
+                  value = int(config[key])
+                  if value <= 0:
+                      raise ValueError(f'{key} must be positive')
+                  print(f'{key.upper()}={value}', file=f)
+          PY
+          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -frames:v "$FRAMES" -vf "scale=${OUTPUT_WIDTH}:${OUTPUT_HEIGHT}:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -an test_v2.mp4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: test_v2.mp4
+          path: test_v2.mp4
+          if-no-files-found: error
