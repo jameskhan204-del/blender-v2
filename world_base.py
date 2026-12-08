@@ -18,8 +18,12 @@ def lock_hero_scale(hero_root):
     """Measure the exact unposed, grounded Hero vertex bounds in Blender units."""
     global HERO_H, HOUSE_SCALE, TREE_SCALE
     bpy.context.view_layer.update()
+    # Viewport-hidden expression decals are excluded from dependency-graph
+    # evaluation, so their matrix_world can still be an untransformed identity.
+    # They are not visible and must not be used to measure the rendered Hero.
     vertices = [(obj.matrix_world @ v.co).z
-                for obj in hero_root.children_recursive if obj.type == 'MESH'
+                for obj in hero_root.children_recursive
+                if obj.type == 'MESH' and not obj.hide_viewport
                 for v in obj.data.vertices]
     if not vertices:
         raise ValueError('Hero contains no mesh vertices')
