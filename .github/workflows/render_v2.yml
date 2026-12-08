@@ -74,6 +74,11 @@ jobs:
           END: ${{ matrix.end }}
         run: |
           tar -xf blender-4.2.3-linux-x64.tar.xz
+          sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+          BLENDER_PY=$(find ./blender-4.2.3-linux-x64 -path '*/python/bin/python3.*' -type f -executable -print -quit)
+          test -n "$BLENDER_PY"
+          "$BLENDER_PY" -m ensurepip
+          "$BLENDER_PY" -m pip install pillow
           python3 - <<'PY'
           import json, os
           with open('config.json') as f:
@@ -126,8 +131,14 @@ jobs:
           test -n "$FPS" && test -n "$OUT_W" && test -n "$OUT_H"
           echo "FPS=$FPS OUT_W=$OUT_W OUT_H=$OUT_H"
           ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -frames:v "$FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -an test_v2.mp4
+          cp png/000001.png frame_0001.png
       - uses: actions/upload-artifact@v4
         with:
           name: test_v2.mp4
           path: test_v2.mp4
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: frame_0001.png
+          path: frame_0001.png
           if-no-files-found: error

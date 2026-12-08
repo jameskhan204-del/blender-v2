@@ -8,6 +8,9 @@ from pathlib import Path
 import bpy
 from mathutils import Vector
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from hero_red import build_hero_red
+
 
 def main():
     args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
@@ -41,34 +44,53 @@ def main():
     scene.frame_start, scene.frame_end = 1, frames
 
     bpy.ops.mesh.primitive_plane_add(size=200, location=(0, 0, 0))
-    bpy.context.object.name = "Ground"
-    bpy.ops.mesh.primitive_cube_add(size=2, location=(0, 0, 1))
-    cube = bpy.context.object
-    cube.name = "Test Cube"
-    material = bpy.data.materials.new(name="Cube Color")
-    material.diffuse_color = (0.05, 0.3, 0.8, 1.0)
-    material.use_nodes = True
-    material.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = material.diffuse_color
-    cube.data.materials.append(material)
-    cube.rotation_euler.z = 0
-    cube.keyframe_insert(data_path="rotation_euler", frame=1)
+    ground = bpy.context.object
+    ground.name = "Ground"
+    ground_mat = bpy.data.materials.new("Dark Studio Ground")
+    ground_mat.diffuse_color = (0.007, 0.0075, 0.009, 1)
+    ground_mat.use_nodes = True
+    ground_mat.node_tree.nodes.get("Principled BSDF").inputs["Base Color"].default_value = ground_mat.diffuse_color
+    ground.data.materials.append(ground_mat)
+
+    hero = build_hero_red()
+    hero.rotation_euler.z = 0
+    hero.keyframe_insert(data_path="rotation_euler", frame=1)
     if frames > 1:
-        cube.rotation_euler.z = 2 * math.pi
-        cube.keyframe_insert(data_path="rotation_euler", frame=frames)
-        for curve in cube.animation_data.action.fcurves:
+        hero.rotation_euler.z = 2 * math.pi
+        hero.keyframe_insert(data_path="rotation_euler", frame=frames)
+        for curve in hero.animation_data.action.fcurves:
             for point in curve.keyframe_points:
                 point.interpolation = "LINEAR"
 
-    bpy.ops.object.light_add(type="SUN", location=(0, 0, 5))
-    sun = bpy.context.object
-    sun.name = "Sun"
-    sun.rotation_euler = (math.radians(25), math.radians(-30), math.radians(-25))
-    sun.data.energy = 3
-    bpy.ops.object.camera_add(location=(6, -8, 6))
+    # #141518 in linear RGB, to match the source's sRGB studio background.
+    def linear(c):
+        c = c / 255
+        return c / 12.92 if c <= .04045 else ((c + .055) / 1.055) ** 2.4
+    scene.world.use_nodes = True
+    world_bg = scene.world.node_tree.nodes.get("Background")
+    world_bg.inputs["Color"].default_value = (*[linear(c) for c in (20, 21, 24)], 1)
+    world_bg.inputs["Strength"].default_value = 1
+
+    target = Vector((0, 0, .95))
+    def area_light(name, location, energy, color, size):
+        bpy.ops.object.light_add(type="AREA", location=location)
+        light = bpy.context.object
+        light.name = name
+        light.data.energy = energy
+        light.data.color = color
+        light.data.shape = "DISK"
+        light.data.size = size
+        light.rotation_euler = (target - light.location).to_track_quat("-Z", "Y").to_euler()
+    area_light("Key", (3, -4, 5), 350, (1, 1, 1), 4)
+    area_light("Cool Fill", (-3, -3, 3), 180, (.77, .85, 1), 4)
+    area_light("White Rim", (0, 3, 4), 400, (1, 1, 1), 3)
+
+    bpy.ops.object.camera_add(location=(0, -5.3, .95))
     camera = bpy.context.object
     camera.name = "Camera"
-    camera.rotation_euler = (Vector((0, 0, 1)) - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
     camera.data.lens = 45
+    camera.data.sensor_fit = "VERTICAL"
     camera.data.dof.use_dof = False
     scene.camera = camera
 
