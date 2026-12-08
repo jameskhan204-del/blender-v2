@@ -93,7 +93,7 @@ def make_face(name):
     return c.result()
 
 
-def attach_swappable_faces(head_group, default_face='smile'):
+def attach_swappable_faces(head_group, default_face='smile', radius=0.585, height=0.92):
     """Create one identical front cylinder segment per expression, initially exclusive."""
     from hero_red import image_material, mesh_object
     if default_face not in FACE_NAMES:
@@ -103,9 +103,9 @@ def attach_swappable_faces(head_group, default_face='smile'):
     uvs=[]
     for i in range(37):
         angle=-math.pi*.28 + math.pi*.56*i/36
-        x=.585*math.sin(angle)
-        y=-.585*math.cos(angle)
-        vertices.extend([(x,y,-.48),(x,y,.44)])
+        x=radius*math.sin(angle)
+        y=-radius*math.cos(angle)
+        vertices.extend([(x,y,-.02-height/2),(x,y,-.02+height/2)])
     for i in range(36):
         u0=i/36; u1=(i+1)/36
         faces.append((2*i,2*i+2,2*i+3,2*i+1))
