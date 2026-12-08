@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Preview four key frames or render the full episode'
+        description: 'Preview 20 shots or render the full episode'
         type: choice
         options: [preview, full]
         default: preview
@@ -38,11 +38,15 @@ jobs:
           if total<100 or total>999999: raise ValueError('Audio frame count is out of supported range')
           mode=os.environ['MODE']
           if mode == 'preview':
-              positions=[1]+[1+round((total-1)*p) for p in (.25,.55,.85)]
-              if len(set(positions))!=4: raise ValueError('Preview frame positions must be distinct')
-              pieces=[{'index':i,'start':f,'end':f} for i,f in enumerate(positions)]
+              output=subprocess.check_output(['python3','shot_plan.py',str(total)],text=True)
+              positions=[int(line) for line in output.splitlines()]
+              if len(positions)!=20 or len(set(positions))!=20: raise ValueError('Expected 20 unique shot midpoints')
+              pieces=[]
+              for i in range(8):
+                  frames=positions[i::8]
+                  pieces.append({'index':i,'start':min(frames),'end':max(frames),'frames':','.join(map(str,frames))})
           elif mode == 'full':
-              pieces=[{'index':i,'start':i*total//8+1,'end':(i+1)*total//8} for i in range(8)]
+              pieces=[{'index':i,'start':i*total//8+1,'end':(i+1)*total//8,'frames':''} for i in range(8)]
           else: raise ValueError('Unknown mode: '+mode)
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
               print('matrix='+json.dumps({'include':pieces},separators=(',',':')),file=out)
@@ -72,6 +76,7 @@ jobs:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
           START: ${{ matrix.start }}
           END: ${{ matrix.end }}
+          FRAME_LIST: ${{ matrix.frames }}
         run: |
           tar -xf blender-4.2.3-linux-x64.tar.xz
           sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
@@ -79,35 +84,63 @@ jobs:
           test -n "$BLENDER_PY"
           "$BLENDER_PY" -m ensurepip
           "$BLENDER_PY" -m pip install pillow
-          ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --out-dir png --config config.json
+          ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --frame-list "$FRAME_LIST" --out-dir png --config config.json
       - uses: actions/upload-artifact@v4
         with:
           name: frames-part-${{ matrix.index }}
           path: png/*.png
           if-no-files-found: error
           retention-days: 1
-  preview:
+  mux:
     if: inputs.mode == 'preview'
     needs: [plan, render]
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
           pattern: frames-part-*
           path: png
           merge-multiple: true
-      - name: Verify four preview frames
+      - name: Install Pillow and fonts
+        run: |
+          sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+          python3 -m pip install pillow
+      - name: Build 20-shot 4x5 contact sheet
+        env:
+          TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |
           python3 - <<'PY'
+          import os
           from pathlib import Path
-          paths=sorted(Path('png').glob('*.png'))
-          if len(paths)!=4: raise ValueError(f'Expected four preview PNGs, got {len(paths)}')
-          print('Preview frames:',*[p.name for p in paths])
+          from PIL import Image, ImageDraw, ImageFont
+          from shot_plan import get_shot_ranges
+          shots=get_shot_ranges(int(os.environ['TOTAL_FRAMES']))
+          expected={f'{mid:06d}.png' for _,_,_,mid in shots}
+          actual={p.name for p in Path('png').glob('*.png')}
+          if actual!=expected:
+              raise ValueError(f'Preview frame mismatch: missing={sorted(expected-actual)}, extra={sorted(actual-expected)}')
+          tile_w,tile_h=360,640
+          sheet=Image.new('RGB',(tile_w*4,tile_h*5),'#16191f')
+          font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',24)
+          for index,(shot_id,_,_,frame) in enumerate(shots):
+              with Image.open(Path('png')/f'{frame:06d}.png') as img:
+                  img.load()
+                  if img.width*16 != img.height*9: raise ValueError(f'Not a 9:16 tile: {frame}')
+                  tile=img.convert('RGB').resize((tile_w,tile_h),Image.Resampling.LANCZOS)
+              draw=ImageDraw.Draw(tile)
+              bounds=draw.textbbox((0,0),shot_id,font=font)
+              w=bounds[2]-bounds[0]; ht=bounds[3]-bounds[1]
+              draw.rounded_rectangle((10,10,10+w+24,10+ht+20),radius=12,fill='#17191f')
+              draw.text((22,18-bounds[1]),shot_id,font=font,fill='white')
+              sheet.paste(tile,((index%4)*tile_w,(index//4)*tile_h))
+          sheet.save('ep1_preview_sheet.png',optimize=True)
+          print('Built complete 1440x3200 sheet with',len(shots),'tiles')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: preview_frames
-          path: png/*.png
+          name: preview_sheet
+          path: ep1_preview_sheet.png
           if-no-files-found: error
           retention-days: 7
   full:
