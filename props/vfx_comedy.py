@@ -40,9 +40,9 @@ def build_roast_rings(location=(0,0,0),name='RoastRings'):
     cyan=_glow(name+' cyan','#7dfaff',3)
     white=_glow(name+' white','#f7ffff',3)
     # +Y points from the sidewalk toward the house; each ring is perpendicular to the ray.
-    for i,(distance,radius) in enumerate(((.5,.14),(1.2,.24),(2.0,.38))):
-        bpy.ops.mesh.primitive_torus_add(major_segments=48,minor_segments=8,major_radius=radius,minor_radius=.012,
-                                        location=(0,distance,0),rotation=(math.pi/2,0,0))
+    for i,(distance,radius) in enumerate(((0,.48),(1.1,.60),(2.25,.74))):
+        bpy.ops.mesh.primitive_torus_add(major_segments=48,minor_segments=8,major_radius=radius,minor_radius=.045,
+                                        location=(distance,0,0),rotation=(math.pi/2,0,0))
         obj=bpy.context.object; obj.name='Roast soundwave ring'; obj.parent=root; obj.data.materials.append(cyan if i!=1 else white)
     return root
 

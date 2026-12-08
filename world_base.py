@@ -131,6 +131,39 @@ def _sky_scenery(style):
             obj=bpy.context.object; obj.name='Chunky bright star'; obj.data.materials.append(star)
 
 
+def _street_props(road_y,road_width,walk_width):
+    """Blocky streetlamps, yard fences, and a parked toy sedan."""
+    metal=material('Streetlamp dark metal','#252a30',.58)
+    lamp=material('Streetlamp warm glowing #ffe082','#ffe082',.35)
+    shader=lamp.node_tree.nodes.get('Principled BSDF')
+    shader.inputs['Emission Color'].default_value=rgb('#ffe082'); shader.inputs['Emission Strength'].default_value=3.0
+    y=road_y+road_width/2+walk_width*.20
+    for x in range(-42,43,14):
+        box('Lamp pedestal',(x,y,.13),(.32,.32,.26),metal)
+        box('Lamp post',(x,y,2.0),(.14,.14,3.75),metal)
+        box('Lamp overhanging arm',(x,y-.38,3.86),(.15,.85,.15),metal)
+        box('Lamp head casing',(x,y-.75,3.86),(.62,.43,.24),metal)
+        box('Warm luminous lamp',(x,y-.75,3.72),(.48,.32,.12),lamp)
+        data=bpy.data.lights.new('Streetlamp warm point','POINT'); data.energy=180; data.color=(1,.72,.36); data.shadow_soft_size=.5
+        obj=bpy.data.objects.new('Streetlamp warm point',data); bpy.context.collection.objects.link(obj); obj.location=(x,y-.75,3.55)
+    fence=material('Picket fence white','#eeeae1',.8)
+    for x in (-33,-11,11,33):
+        for yy in (3.7,7.7,11.7,15.7):
+            for z in (.42,.86): box('Picket fence rail',(x,yy,z),(.11,3.8,.09),fence)
+            for i in range(8): box('White fence picket',(x,yy-1.75+i*.5,.67),(.12,.11,1.30),fence)
+    body=material('Sedan cobalt body','#3275a3',.45); glass=material('Sedan blue glass','#8db7c7',.27)
+    tire=material('Sedan tires','#202127',.9); trim=material('Sedan chrome','#d9dde0',.35)
+    x=12; y=road_y+road_width/2-1.0
+    box('Blocky sedan lower body',(x,y,.55),(4.0,1.75,.65),body,bevel=.06)
+    box('Blocky sedan cabin',(x-.15,y,1.12),(2.15,1.60,.65),glass,bevel=.03)
+    box('Sedan roof',(x-.15,y,1.47),(2.3,1.66,.12),body)
+    box('Sedan front bumper',(x+2.03,y,.37),(.12,1.72,.16),trim)
+    for dx in (-1.25,1.25):
+        for dy in (-.89,.89):
+            bpy.ops.mesh.primitive_cylinder_add(vertices=12,radius=.35,depth=.20,location=(x+dx,y+dy,.35),rotation=(math.pi/2,0,0))
+            wheel=bpy.context.object; wheel.name='Sedan wheel'; wheel.data.materials.append(tire)
+
+
 def build_suburban_world(style='day'):
     if style not in ('day','sunset','night','spooky_dusk'):
         raise ValueError(f'Unknown sky preset: {style}')
@@ -138,7 +171,7 @@ def build_suburban_world(style='day'):
         'day':('#4db8ff','#1b75d0',3.0,(1.0,.97,.91),1.25),
         'sunset':('#ffca9c','#8c7ab1',1.7,(1.0,.65,.39),.55),
         'night':('#273d63','#0a1028',.35,(.48,.60,1.0),.25),
-        'spooky_dusk':('#1b2345','#0c1024',1.0,(1.0,.73,.49),1.0),
+        'spooky_dusk':('#1b2345','#0c1024',1.0,(1.0,.73,.49),.76),
     }
     horizon,zenith,sun_power,sun_color,world_power=presets[style]
     world=bpy.data.worlds.new('Suburban Sky '+style); bpy.context.scene.world=world; world.use_nodes=True
@@ -154,7 +187,7 @@ def build_suburban_world(style='day'):
     sun=bpy.context.object; sun.name='Daylight Sun'; sun.data.energy=sun_power; sun.data.color=sun_color
     sun.data.angle=math.radians(2); sun.rotation_euler=(math.radians(25),math.radians(-30),math.radians(-28))
     bpy.ops.object.light_add(type='AREA',location=(-10,-14,18))
-    fill=bpy.context.object; fill.name='Soft Cool Fill'; fill.data.energy=1800; fill.data.color=(.78,.87,1); fill.data.size=20
+    fill=bpy.context.object; fill.name='Soft Cool Fill'; fill.data.energy=1100 if style in ('night','spooky_dusk') else 1800; fill.data.color=(.78,.87,1); fill.data.size=20
     fill.rotation_euler=(Vector((0,0,1))-fill.location).to_track_quat('-Z','Y').to_euler()
     if style == 'spooky_dusk':
         bpy.context.scene.view_settings.view_transform = 'AgX'
@@ -189,6 +222,7 @@ def build_suburban_world(style='day'):
             box('Sidewalk seam',(i*2*HERO_H,center,.0606),(.018*HERO_H,walk_width,.0012),seam)
     for i in range(-30,31):
         box('Yellow dashed stripe',(i*3*HERO_H,road_y,.017),(1.35*HERO_H,.085*HERO_H,.003),yellow)
+    _street_props(road_y,road_width,walk_width)
     # Main entrance of the house is at x=-0.3 source units; house root is y=6H.
     house_y=6*HERO_H
     porch_front=house_y-5.2*HOUSE_SCALE
