@@ -52,7 +52,7 @@ jobs:
                   frames=positions[i::8]
                   pieces.append({'index':i,'start':min(frames),'end':max(frames),'frames':','.join(map(str,frames))})
           elif mode == 'full':
-              pieces=[{'index':i,'start':i*total//16+1,'end':(i+1)*total//16,'frames':''} for i in range(16)]
+              pieces=[{'index':i,'start':i*total//20+1,'end':(i+1)*total//20,'frames':''} for i in range(20)]
           else: raise ValueError('Unknown mode: '+mode)
           with open(os.environ['GITHUB_OUTPUT'],'a') as out:
               print('matrix='+json.dumps({'include':pieces},separators=(',',':')),file=out)
@@ -64,7 +64,7 @@ jobs:
     if: ${{ !(inputs.mode == 'full' && inputs.reuse_run_id != '') }}
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -156,7 +156,7 @@ jobs:
     if: ${{ always() && inputs.mode == 'full' && needs.plan.result == 'success' && (needs.render.result == 'success' || (inputs.reuse_run_id != '' && needs.render.result == 'skipped')) }}
     needs: [plan, render]
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
       - name: Download existing render shards
@@ -183,7 +183,7 @@ jobs:
           import collections, os
           from pathlib import Path
           root=Path('/tmp/shards')
-          expected_dirs={f'frames-part-{i}' for i in range(16)}
+          expected_dirs={f'frames-part-{i}' for i in range(20)}
           dirs={p.name for p in root.iterdir() if p.is_dir()}
           if dirs!=expected_dirs: raise ValueError(f'Shard directories mismatch: {dirs} vs {expected_dirs}')
           frames=list(root.rglob('*.png'))

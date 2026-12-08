@@ -65,6 +65,10 @@ def main():
     scene=bpy.context.scene; scene.render.engine='BLENDER_EEVEE_NEXT'
     # GTAO is built into newer Eevee; enable legacy controls when present.
     eevee=getattr(scene,'eevee',None)
+    scene.eevee.taa_render_samples = 12
+    if hasattr(scene.eevee, "use_raytracing"): scene.eevee.use_raytracing = False
+    if hasattr(scene.eevee, "use_volumetric_shadows"): scene.eevee.use_volumetric_shadows = False
+    if hasattr(scene.eevee, "shadow_resolution_scale"): scene.eevee.shadow_resolution_scale = 0.5
     if eevee and hasattr(eevee,'use_gtao'): eevee.use_gtao=True
     if eevee and hasattr(eevee,'use_soft_shadows'): eevee.use_soft_shadows=True
     scene.view_settings.view_transform='AgX'; scene.view_settings.look='AgX - Medium High Contrast'
