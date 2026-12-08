@@ -8,8 +8,14 @@ on:
         options: [preview, full]
         default: preview
         required: true
+      reuse_run_id:
+        description: 'Reuse all eight full-render frame artifacts from this run ID'
+        type: string
+        default: ''
+        required: false
 permissions:
   contents: read
+  actions: read
 jobs:
   plan:
     runs-on: ubuntu-latest
@@ -55,6 +61,7 @@ jobs:
           print('Audio seconds:',duration,'total frames:',total,'mode:',mode,'jobs:',pieces)
           PY
   render:
+    if: ${{ !(inputs.mode == 'full' && inputs.reuse_run_id != '') }}
     needs: plan
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -144,49 +151,68 @@ jobs:
           if-no-files-found: error
           retention-days: 7
   full:
-    if: inputs.mode == 'full'
+    if: ${{ always() && inputs.mode == 'full' && needs.plan.result == 'success' && (needs.render.result == 'success' || (inputs.reuse_run_id != '' && needs.render.result == 'skipped')) }}
     needs: [plan, render]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
+      - name: Download existing render shards
+        if: inputs.reuse_run_id != ''
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REUSE_RUN_ID: ${{ inputs.reuse_run_id }}
+        run: |
+          [[ "$REUSE_RUN_ID" =~ ^[0-9]+$ ]]
+          mkdir -p /tmp/shards
+          gh run download "$REUSE_RUN_ID" --repo "$GITHUB_REPOSITORY" --pattern 'frames-part-*' -D /tmp/shards
+      - name: Download this run's render shards
+        if: inputs.reuse_run_id == ''
+        uses: actions/download-artifact@v4
         with:
           pattern: frames-part-*
-          path: png
-          merge-multiple: true
-      - name: Install ffmpeg and caption transcriber
-        run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
-          python3 -m pip install faster-whisper
-      - name: Verify frames and produce word captions
+          path: /tmp/shards
+      - name: Flatten and verify all full-render frames
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |
-          python3 - <<'PY'
-          import json, os
+          mkdir -p /tmp/all_frames
+          python3 - <<'PYCODE'
+          import collections, os
           from pathlib import Path
-          from faster_whisper import WhisperModel
-          cfg=json.loads(Path('config.json').read_text())
-          total=int(os.environ['TOTAL_FRAMES'])
-          expected={f'{i:06d}.png' for i in range(1,total+1)}
-          actual={p.name for p in Path('png').glob('*.png')}
-          if actual!=expected: raise ValueError(f'Frame mismatch: missing {len(expected-actual)}, unexpected {len(actual-expected)}')
-          model=WhisperModel('tiny',device='cpu',compute_type='int8')
-          segments,info=model.transcribe(cfg['audio_path'],word_timestamps=True,vad_filter=True,beam_size=1)
-          def stamp(seconds):
-              cs=max(0,round(seconds*100)); h,cs=divmod(cs,360000); m,cs=divmod(cs,6000); s,cs=divmod(cs,100)
-              return f'{h}:{m:02d}:{s:02d}.{cs:02d}'
-          head='''[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\nStyle: Caption,DejaVu Sans,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,5,0,8,30,30,375,1\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n'''
-          words=[]
-          for seg in segments:
-              for word in seg.words or []:
-                  text=word.word.strip().upper().replace('{','').replace('}','').replace('\\','')
-                  if text and word.end>word.start:
-                      words.append(f'Dialogue: 0,{stamp(word.start)},{stamp(word.end)},Caption,,0,0,0,,{text}\n')
-          if not words: raise ValueError('Speech transcription yielded no word captions')
-          Path('captions.ass').write_text(head+''.join(words),encoding='utf-8')
-          PY
+          root=Path('/tmp/shards')
+          expected_dirs={f'frames-part-{i}' for i in range(8)}
+          dirs={p.name for p in root.iterdir() if p.is_dir()}
+          if dirs!=expected_dirs: raise ValueError(f'Shard directories mismatch: {dirs} vs {expected_dirs}')
+          frames=list(root.rglob('*.png'))
+          names=collections.Counter(p.name for p in frames)
+          duplicates=[n for n,c in names.items() if c!=1]
+          expected={f'{i:06d}.png' for i in range(1,int(os.environ['TOTAL_FRAMES'])+1)}
+          actual=set(names)
+          if duplicates or actual!=expected:
+              raise ValueError(f'Frame mismatch: duplicates={duplicates}, missing={sorted(expected-actual)}, extra={sorted(actual-expected)}')
+          print('Verified',len(frames),'unique consecutive PNG frames across all eight shards')
+          PYCODE
+          find /tmp/shards -name '*.png' -exec mv {} /tmp/all_frames/ \;
+          test "$(find /tmp/all_frames -maxdepth 1 -name '*.png' | wc -l)" -eq "$TOTAL_FRAMES"
+      - name: Install encoder and isolate caption transcriber
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core python3-venv
+          if python3 -m venv /tmp/cap_venv && /tmp/cap_venv/bin/python -m pip install 'faster-whisper==1.2.1' numpy; then
+            echo 'Caption transcriber installed in venv'
+          else
+            echo 'Caption venv setup failed; the provided script fallback will be used'
+            rm -rf /tmp/cap_venv
+          fi
+      - name: Decode audio and create one-word captions
+        env:
+          DURATION: ${{ needs.plan.outputs.duration }}
+        run: |
+          if ! ffmpeg -hide_banner -loglevel error -y -i audio/ep1_audio.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/episode_caption.wav; then
+            echo 'WAV conversion failed; the provided script fallback will be used'
+            rm -f /tmp/episode_caption.wav
+          fi
+          python3 make_captions.py /tmp/episode_caption.wav /tmp/captions.ass "$DURATION"
       - name: Encode episode with audio and captions
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
@@ -195,8 +221,8 @@ jobs:
           OUT_W=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_width']))")
           OUT_H=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_height']))")
           AUDIO=$(python3 -c "import json; print(json.load(open('config.json'))['audio_path'])")
-          test -n "$FPS" && test -n "$OUT_W" && test -n "$OUT_H" && test -f "$AUDIO"
-          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos,ass=captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest episode_01.mp4
+          test "$FPS" -eq 24 && test "$OUT_W" -eq 720 && test "$OUT_H" -eq 1280 && test -f "$AUDIO"
+          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos,ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_01.mp4
       - uses: actions/upload-artifact@v4
         with:
           name: episode_01
