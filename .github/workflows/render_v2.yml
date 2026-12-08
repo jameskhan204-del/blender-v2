@@ -132,6 +132,7 @@ jobs:
           echo "FPS=$FPS OUT_W=$OUT_W OUT_H=$OUT_H"
           ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -frames:v "$FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -an test_v2.mp4
           cp png/000001.png frame_0001.png
+          if [ "$FRAMES" -ge 24 ]; then cp png/000024.png frame_0024.png; fi
       - uses: actions/upload-artifact@v4
         with:
           name: test_v2.mp4
@@ -141,6 +142,12 @@ jobs:
         with:
           name: frame_0001.png
           path: frame_0001.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('frame_0024.png') != '' }}
+        with:
+          name: frame_0024.png
+          path: frame_0024.png
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         if: ${{ hashFiles('png/faces_sheet.png') != '' }}
