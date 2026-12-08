@@ -181,7 +181,7 @@ def main():
            12:((-1.3,sidewalk),(30,sidewalk)),
            13:((-1.9,sidewalk+.8),(0,sidewalk)),
            14:((-1.9,sidewalk),(0,sidewalk)),
-           19:((-1.0,sidewalk),(.7,sidewalk)),
+           19:((-1.0,sidewalk),(.1,sidewalk)),
            20:((-1.1,sidewalk),(.5,sidewalk))}
     for i,(hp,bp) in poses.items():
         hero['root'].location=(*hp,hero_z); hero['root'].keyframe_insert(data_path='location',frame=start(i))
@@ -227,7 +227,7 @@ def main():
     cameras=(
         ((-7.5,-13.5,2.4),(0,house_y-3,3.4),28),
         ((2.9,sidewalk-4.1,1.7),(0,sidewalk,1.25),36),
-        ((-3.0,sidewalk+.48,1.7),(0,sidewalk,1.32),35),
+        ((-4.1,sidewalk+2.05,2.15),(0,sidewalk,1.35),35),
         ((-6.4,sidewalk-7,.7),(0,house_y-2,3.45),32),
         ((-.95,sidewalk-7.7,2.8),(-.95,sidewalk,1.55),33),
         ((6.5,-12.5,2.6),(0,house_y-3,3.7),28),
@@ -238,13 +238,13 @@ def main():
         ((1.4,sidewalk-5.1,1.65),(-1.9,sidewalk+.8,1.27),36),
         ((.5,sidewalk-10,1.8),(.5,sidewalk,1.3),27),
         ((-4.4,sidewalk-6.0,1.00),(-1.9,sidewalk+.8,1.30),40),
-        ((0,gf_start-6.0,2.0),(0,gf_start,1.25),34),
+        ((-1.6,gf_start-4.8,1.8),(0,gf_mid,1.2),35),
         ((0,gf_mid-4.4,1.8),(0,gf_mid,1.25),40),
         ((.65,gf_finish-7.3,1.8),(.65,gf_finish,1.2),34),
         ((-4.4,sidewalk-4.0,3.6),(-1.9,sidewalk,1.2),38),
         ((2.8,sidewalk-4.5,3.6),(0,sidewalk,1.2),37),
-        ((1.65,sidewalk+6.4,2.15),(-.1,sidewalk+.15,1.25),27),
-        ((0,sidewalk-12,3.4),(0,sidewalk+8,3.0),7.5),
+        ((1.9,sidewalk+9.4,2.3),(-.3,sidewalk+.15,1.25),28),
+        ((1.4,sidewalk-8.5,3.2),(.7,sidewalk+2,2.0),22),
     )
     for index,(position,target,lens) in enumerate(cameras,1):
         frame=start(index); cam.location=position; focus.location=target; cam.data.lens=lens
