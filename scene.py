@@ -74,7 +74,16 @@ def main():
     village=build_house_village(location=(0,house_y,0))
     classic=build_house_classic_roblox(location=(0,house_y,0))
     colonial=build_house_colonial(location=(0,house_y,0))
-    # All story actions use the same boundaries/midpoints as the sheet.
+    # Warm key and cool rim aimed at both sidewalk and porch.
+    def area(name,position,target,energy,color,size):
+        bpy.ops.object.light_add(type='AREA',location=position)
+        lamp=bpy.context.object; lamp.name=name; lamp.data.energy=energy
+        lamp.data.color=color; lamp.data.size=size
+        lamp.rotation_euler=(Vector(target)-lamp.location).to_track_quat('-Z','Y').to_euler()
+    area('Warm sidewalk key',(-4,sidewalk-7,6),(0,sidewalk,1.1),900,(1,.78,.58),5)
+    area('Cool sidewalk rim',(5,sidewalk+5,5),(0,sidewalk,1.3),1100,(.53,.73,1),5)
+    area('Warm porch key',(-2,house_y-10,7),(2,house_y-4.0*h,1.2),950,(1,.75,.52),6)
+    area('Cool porch rim',(7,house_y,6),(2,house_y-4.0*h,1.4),800,(.57,.72,1),5)
     a,b=start(6),start(9)
     visibility(village,start(1),end(5)); visibility(classic,a,end(8)); visibility(colonial,b,total_frames)
     for frame,x in ((start(1),0),(start(4),-.22),(mid(4),.22),(start(5),-.22),(mid(5),.22),(end(5),0)):
@@ -82,75 +91,120 @@ def main():
     constant(village)
     win=next(mat for mat in bpy.data.materials if mat.name.startswith('HouseVillage warm glowing 3x4 windows'))
     emit=win.node_tree.nodes.get('Principled BSDF').inputs['Emission Strength']
-    for frame,power in ((start(1),.95),(start(4),1.4),(mid(4),4),(start(5),1),(mid(5),4),(end(5),1)):
+    for frame,power in ((start(1),1.3),(start(4),3),(mid(4),5),(start(5),2),(mid(5),5),(end(5),1.5)):
         emit.default_value=power; emit.keyframe_insert(data_path='default_value',frame=frame)
-    for f in win.node_tree.animation_data.action.fcurves:
-        for k in f.keyframe_points: k.interpolation='CONSTANT'
+    for curve in win.node_tree.animation_data.action.fcurves:
+        for key in curve.keyframe_points: key.interpolation='CONSTANT'
     for i in (6,9):
-        poof=build_smoke_poof(location=(0,house_y-2.9*h,2.0*h),scale=1.05*h,name='MorphPoof'+str(i))
+        poof=build_smoke_poof(location=(0,house_y-2.9*h,2.0*h),scale=1.7*h,name='MorphPoof'+str(i))
         visibility(poof,start(i),mid(i))
-    # Separate, tiny rings sit beside Hero's shoulder, entirely below his face.
-    rings=build_roast_rings(location=(-1.58,sidewalk-1.05,1.02),name='Hero roast rings')
-    visibility(rings,start(11),end(13))
-    sign=build_wooden_sign(location=(2.48,house_y-5.1*h,.06),scale=.65,name='RentSign')
-    visibility(sign,start(14),total_frames)
+    # Rings propagate away from Hero, toward the mansion, in S12 only.
+    rings=build_roast_rings(location=(-1.9,sidewalk+.8,1.35),name='Hero roast rings')
+    visibility(rings,start(12),end(12))
+    gf_start=house_y-2.8*h; gf_finish=house_y-4.1*h
+    sign=build_wooden_sign(location=(3.1,gf_finish,.06),scale=.85,name='RentSign')
+    visibility(sign,start(16),total_frames)
+    # One-frame face changes (some mid-shot) are all relative to the shared shot plan.
     def face_timeline(actor,events):
-        set_face_timeline(actor['face_map'],[(start(i),face) for i,face in events])
-    face_timeline(hero,[(1,'smile'),(4,'nervous'),(6,'surprised'),(9,'stare'),(11,'smirk'),(12,'roar'),(14,'stare'),(18,'shocked'),(20,'disbelief')])
-    face_timeline(bro,[(1,'smirk'),(4,'surprised'),(6,'laugh'),(8,'cool'),(10,'laugh'),(14,'smile'),(18,'sad'),(19,'stare')])
-    face_timeline(gf,[(1,'cool'),(15,'wink'),(17,'smirk')])
-    arm=next(o for o in bro['root'].children if o.name.startswith('Brother Right arm'))
-    pivot=world.group('Brother gesture pivot'); pivot.parent=bro['root']; pivot.location=(-1.5,0,4)
-    arm.parent=pivot; arm.location=(1.5,0,-4)
-    for i,ang in ((1,-.9),(4,0),(6,-1.5),(8,-1.9),(11,0)):
-        pivot.rotation_euler.y=ang; pivot.keyframe_insert(data_path='rotation_euler',frame=start(i))
-    constant(pivot)
+        set_face_timeline(actor['face_map'],[(frame,face) for frame,face in events])
+    face_timeline(hero,[(start(1),'smile'),(start(4),'nervous'),(start(6),'surprised'),
+                        (start(8),'disbelief'),(start(9),'stare'),(start(11),'smirk'),
+                        (start(12),'angry'),(mid(12),'roar'),(start(13),'roar'),(mid(13)+1,'smirk'),
+                        (start(14),'stare'),(start(17),'shocked'),(start(19),'disbelief'),(start(20),'sad')])
+    face_timeline(bro,[(start(1),'smirk'),(start(3),'cool'),(start(4),'surprised'),
+                       (start(6),'laugh'),(start(8),'cool'),(start(10),'cool'),(mid(10)+1,'laugh'),
+                       (start(11),'smile'),(start(18),'sad'),(start(19),'stare')])
+    face_timeline(gf,[(start(1),'cool'),(start(15),'wink'),(start(16),'smirk')])
+    # Inspect each baked R6 arm's local bounds and put a pivot at its shoulder.
+    # Rotation around local Y lifts outward, never across the hoodie or face.
+    def shoulder(name):
+        arm=next(o for o in bro['root'].children if o.name.startswith(name))
+        points=[Vector(v) for v in arm.bound_box]
+        center=(min(v.x for v in points)+max(v.x for v in points))/2
+        y=(min(v.y for v in points)+max(v.y for v in points))/2
+        z=max(v.z for v in points)-.12
+        pivot=world.group(name+' shoulder pivot'); pivot.parent=bro['root']; pivot.location=(center,y,z)
+        arm.parent=pivot; arm.location=(-center,-y,-z)
+        return pivot
+    left_arm=shoulder('Brother Right arm'); right_arm=shoulder('Brother Left arm')
+    for i,left,right in ((1,.50,0),(2,.85,0),(3,0,0),(4,0,0),(6,.45,-.45),
+                         (7,.9,-.9),(8,0,0),(10,.45,-.45),(11,0,0)):
+        for pivot,angle in ((left_arm,left),(right_arm,right)):
+            pivot.rotation_euler.y=angle; pivot.keyframe_insert(data_path='rotation_euler',frame=start(i))
+    constant(left_arm); constant(right_arm)
+    # Only the cap's four exact objects spin; Brother R6 Head and face stay put.
+    cap=world.group('Cap only spin'); cap.parent=bro['head_group']; cap.location=(0,0,0)
+    for prefix in ('Brown cap dome','Red curved cap brim','DONKEY curved cap lettering','Red cap button'):
+        obj=next(o for o in bro['head_group'].children if o.name.startswith(prefix))
+        obj.parent=cap
     for frame,angle in ((start(1),0),(start(10),0),(end(10),2*math.pi),(start(11),2*math.pi)):
-        bro['head_group'].rotation_euler.z=angle; bro['head_group'].keyframe_insert(data_path='rotation_euler',frame=frame)
-    for c in bro['head_group'].animation_data.action.fcurves:
-        for k in c.keyframe_points: k.interpolation='LINEAR'
-    for frame,dy in ((start(1),0),(start(11),-.8),(start(14),-.8),(start(18),0)):
-        hero['root'].location.y=sidewalk+dy; hero['root'].keyframe_insert(data_path='location',frame=frame)
-    constant(hero['root'])
-    # The GF emerges at the mansion; she and the sign advance together.
-    gf_start=house_y-5.1*h; gf_finish=house_y-5.7*h
-    for frame,y in ((start(1),sidewalk),(end(13),sidewalk),(start(14),gf_start),(start(17),gf_finish),(end(20),gf_finish)):
+        cap.rotation_euler.z=angle; cap.keyframe_insert(data_path='rotation_euler',frame=frame)
+    for curve in cap.animation_data.action.fcurves:
+        for key in curve.keyframe_points: key.interpolation='LINEAR'
+    # Cut-specific staging keeps foreground players inside diagonal wide frames.
+    hero_z=hero['root'].location.z; bro_z=bro['root'].location.z
+    poses={1:((-6.4,sidewalk+2.3),(-4.9,sidewalk+2.3)),
+           2:((-1.9,sidewalk),(0,sidewalk)),
+           6:((5.6,sidewalk+4),(4.1,sidewalk+4)),
+           7:((-1.9,sidewalk),(0,sidewalk)),
+           9:((-4.8,sidewalk+3),(-3.3,sidewalk+3)),
+           10:((-1.9,sidewalk),(0,sidewalk)),
+           11:((-1.9,sidewalk+.8),(0,sidewalk)),
+           14:((-1.9,sidewalk),(0,sidewalk)),
+           20:((5.5,sidewalk+3),(4.0,sidewalk+3))}
+    for i,(hp,bp) in poses.items():
+        hero['root'].location=(*hp,hero_z); hero['root'].keyframe_insert(data_path='location',frame=start(i))
+        bro['root'].location=(*bp,bro_z); bro['root'].keyframe_insert(data_path='location',frame=start(i))
+    constant(hero['root']); constant(bro['root'])
+    # Rotate the characters toward each other in S03 and toward GF in S19.
+    for i,hr,br in ((1,0,0),(3,math.pi/2,-1.75),(4,0,0),(8,1.89,0),(9,0,0),(19,math.pi,math.pi),(20,0,0)):
+        hero['root'].rotation_euler.z=hr; hero['root'].keyframe_insert(data_path='rotation_euler',frame=start(i))
+        bro['root'].rotation_euler.z=br; bro['root'].keyframe_insert(data_path='rotation_euler',frame=start(i))
+    constant(hero['root']); constant(bro['root'])
+    for frame,y in ((start(1),sidewalk),(end(13),sidewalk),(start(14),gf_start),
+                    (start(16),gf_finish),(end(20),gf_finish)):
         gf['root'].location.x=2; gf['root'].location.y=y; gf['root'].keyframe_insert(data_path='location',frame=frame)
     for c in gf['root'].animation_data.action.fcurves:
         for k in c.keyframe_points: k.interpolation='LINEAR'
-    for frame,y in ((start(1),gf_start),(start(14),gf_start),(start(17),gf_finish),(end(20),gf_finish)):
-        sign.location.y=y; sign.keyframe_insert(data_path='location',frame=frame)
     bag_parts=[o for o in gf['root'].children if o.name in ('Cream canvas tote','Curved shoulder strap','Tote inner')]
     bag_pivot=world.group('Tote swing'); bag_pivot.parent=gf['root']; bag_pivot.location=(.5,0,3.3)
-    for obj in bag_parts:
-        obj.parent=bag_pivot; obj.location=(-.5,0,-3.3)
-    for frame,angle in ((start(1),0),(start(14),0),(mid(14),.16),(mid(15),-.16),(mid(16),.12),(start(17),0)):
+    for obj in bag_parts: obj.parent=bag_pivot; obj.location=(-.5,0,-3.3)
+    for frame,angle in ((start(1),0),(start(14),0),(mid(14),.16),(mid(15),-.16),(start(16),0)):
         bag_pivot.rotation_euler.y=angle; bag_pivot.keyframe_insert(data_path='rotation_euler',frame=frame)
     bpy.ops.object.camera_add(); cam=bpy.context.object; cam.name='Episode Camera'; scene.camera=cam
     cam.data.sensor_fit='VERTICAL'; cam.data.clip_end=500; cam.data.dof.use_dof=False
-    for index,(_,frame,_,_) in enumerate(shots,1):
-        subject=SHOTS[index-1]['subject']
-        if subject=='wide':
-            cam.location=(0,sidewalk-18,7.5); target=Vector((0,house_y-3,3.7)); cam.data.lens=22
-        else:
-            if subject=='hero':
-                x=-1.9; y=sidewalk+(-.8 if 11<=index<=13 else 0); target_z=1.47
-            elif subject=='brother':
-                x=0; y=sidewalk; target_z=1.48
-            else:
-                x=2; target_z=1.38
-                y=gf_start+(gf_finish-gf_start)*min(1,max(0,(mid(index)-start(14))/(start(17)-start(14))))
-            if subject=='gf_sign':
-                # Extra horizontal room to show both GF and the readable sign.
-                cam.location=(2.25,y-4.4,1.55); target=Vector((2.25,y,1.35)); cam.data.lens=50
-            else:
-                # 55mm at 2.8 units: approx 1.22 vertical units, waist/chest up.
-                cam.location=(x+.12,y-2.8,1.45 if index in (11,12,13) else 1.65)
-                target=Vector((x+.05,y,target_z)); cam.data.lens=55
-        cam.rotation_euler=(target-cam.location).to_track_quat('-Z','Y').to_euler()
-        cam.keyframe_insert(data_path='location',frame=frame); cam.keyframe_insert(data_path='rotation_euler',frame=frame)
+    focus=world.group('Shot Track To Target')
+    track=cam.constraints.new(type='TRACK_TO'); track.target=focus; track.track_axis='TRACK_NEGATIVE_Z'; track.up_axis='UP_Y'
+    # Each entry is (camera position, tracked aim, focal length).
+    # Distant y values scale with the actual lot and the GF position.
+    gf_mid=(gf_start+gf_finish)/2
+    cameras=(
+        ((-7.5,-13.5,2.4),(0,house_y-3,3.4),28),
+        ((2.9,sidewalk-4.1,1.7),(0,sidewalk,1.25),36),
+        ((-2.60,sidewalk+.70,1.65),(0,sidewalk,1.30),35),
+        ((-6.4,sidewalk-7,.7),(0,house_y-2,3.45),32),
+        ((-5.5,sidewalk-7.6,2.0),(-.95,sidewalk,1.25),35),
+        ((6.5,-12.5,2.6),(0,house_y-3,3.7),28),
+        ((-2.8,sidewalk-4.0,1.8),(0,sidewalk,1.28),36),
+        ((.65,sidewalk+.85,1.70),(-1.9,sidewalk,1.27),38),
+        ((-6.5,-13.0,1.1),(0,house_y-3,4.0),26),
+        ((2.6,sidewalk-4.5,1.1),(0,sidewalk,1.32),38),
+        ((1.4,sidewalk-5.1,1.65),(-1.9,sidewalk+.8,1.27),36),
+        ((3.8,sidewalk-3.9,1.50),(-1.9,sidewalk+1.55,1.25),35),
+        ((-4.4,sidewalk-6.0,1.00),(-1.9,sidewalk+.8,1.30),40),
+        ((-2.0,gf_start-7.4,1.65),(1.4,gf_start+1.0,1.9),34),
+        ((-1.0,gf_mid-4.4,1.8),(2,gf_mid,1.25),40),
+        ((-.1,gf_finish-7.3,1.8),(2.55,gf_finish,1.18),34),
+        ((-4.4,sidewalk-4.0,3.6),(-1.9,sidewalk,1.2),38),
+        ((2.8,sidewalk-4.5,3.6),(0,sidewalk,1.2),37),
+        ((3.3,gf_finish+1.8,2.4),(-.95,sidewalk,1.20),32),
+        ((8.5,-14.5,5.8),(0,house_y-3,3.1),28),
+    )
+    for index,(position,target,lens) in enumerate(cameras,1):
+        frame=start(index); cam.location=position; focus.location=target; cam.data.lens=lens
+        cam.keyframe_insert(data_path='location',frame=frame); focus.keyframe_insert(data_path='location',frame=frame)
         cam.data.keyframe_insert(data_path='lens',frame=frame)
-    constant(cam); constant(cam.data)
+    constant(cam); constant(focus); constant(cam.data)
     output=Path(opts.out_dir); output.mkdir(parents=True,exist_ok=True)
     for frame in selected:
         scene.frame_set(frame); scene.render.filepath=str(output/f'{frame:06d}.png'); bpy.ops.render.render(write_still=True)

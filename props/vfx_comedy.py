@@ -18,12 +18,19 @@ def build_smoke_poof(location=(0,0,0),scale=1.0,name='SmokePoof'):
     root=wb.group(name,location,scale=scale)
     cloud=wb.material(name+' white matte','#f7f9fc',1)
     gold=_glow(name+' yellow sparkles','#ffe047',.9)
-    puffs=[(0,0,0,.65),(-.65,0,.10,.49),(.65,0,.06,.49),(-.35,-.1,.60,.50),(.32,0,.66,.53),(-.9,.1,.48,.31),(.92,.1,.51,.32),(0,.2,1.05,.38),(0,-.3,-.35,.38)]
+    # 16 interlocking, staggered puffs form a broad 3-D burst silhouette.
+    puffs=[(0,0,0,.78),(-.70,.1,.00,.69),(.70,.1,.00,.69),
+           (-1.30,0,.05,.57),(1.30,0,.05,.57),
+           (-.95,.1,.65,.64),(-.30,0,.78,.69),(.36,0,.80,.70),(.98,.1,.65,.64),
+           (-.60,.1,-.65,.62),(.05,0,-.70,.65),(.70,.1,-.65,.62),
+           (-1.42,.15,.60,.41),(1.42,.15,.60,.41),
+           (-.58,.1,1.22,.46),(.57,.1,1.24,.46)]
     for x,y,z,r in puffs:
         bpy.ops.mesh.primitive_uv_sphere_add(segments=16,ring_count=8,radius=r,location=(x,y,z))
         obj=bpy.context.object; obj.name='White cartoon smoke'; obj.parent=root; obj.data.materials.append(cloud)
         for poly in obj.data.polygons: poly.use_smooth=True
-    for x,y,z in ((-1.15,-.10,1.1),(1.1,-.1,1.16),(-1.15,-.05,-.2),(1.2,-.05,-.12)):
+    for x,y,z in ((-1.95,-.15,1.15),(1.95,-.15,1.15),(-1.95,-.15,-.45),(1.95,-.15,-.45),
+                  (-1.25,-.15,1.72),(1.25,-.15,1.72),(-.90,-.15,-1.18),(.90,-.15,-1.18)):
         obj=wb.box('Yellow sparkle',(x,y,z),(.15,.15,.15),gold,root); obj.rotation_euler.y=math.pi/4
     return root
 
@@ -32,8 +39,10 @@ def build_roast_rings(location=(0,0,0),name='RoastRings'):
     root=wb.group(name,location)
     cyan=_glow(name+' cyan','#7dfaff',3)
     white=_glow(name+' white','#f7ffff',3)
-    for i,r in enumerate((.08,.13,.18)):
-        bpy.ops.mesh.primitive_torus_add(major_segments=32,minor_segments=8,major_radius=r,minor_radius=.009,location=(i*.035,-i*.05,-i*.025),rotation=(math.pi/2,.12,.22))
+    # +Y points from the sidewalk toward the house; each ring is perpendicular to the ray.
+    for i,(distance,radius) in enumerate(((.5,.14),(1.2,.24),(2.0,.38))):
+        bpy.ops.mesh.primitive_torus_add(major_segments=48,minor_segments=8,major_radius=radius,minor_radius=.012,
+                                        location=(0,distance,0),rotation=(math.pi/2,0,0))
         obj=bpy.context.object; obj.name='Roast soundwave ring'; obj.parent=root; obj.data.materials.append(cyan if i!=1 else white)
     return root
 
@@ -42,7 +51,7 @@ def build_wooden_sign(text='RENT:\n$5,000',location=(0,0,0),scale=1.0,name='Rent
     root=wb.group(name,location,scale=scale)
     wood=wb.material(name+' wooden post','#80502e',.8)
     edge=wb.material(name+' wooden frame','#684128',.8)
-    wb.box('Chunky wooden post',(0,0,.65),(.16,.16,1.3),wood,root)
+    wb.box('Chunky wooden post',(0,.14,.65),(.16,.16,1.30),wood,root)
     wb.box('Wooden board frame',(0,0,1.43),(1.24,.13,.66),edge,root)
     im=Image.new('RGB',(512,256),'#fffefa'); d=ImageDraw.Draw(im)
     font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',88)
