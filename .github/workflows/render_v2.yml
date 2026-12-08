@@ -25,8 +25,15 @@ jobs:
       duration: ${{ steps.plan.outputs.duration }}
     steps:
       - uses: actions/checkout@v4
-      - name: Install audio probe
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
+      - name: Ensure ffmpeg is available
+        run: |
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+              sudo sed -i -E 's|https?://[a-z0-9.-]*ec2\.archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+            fi
+            sudo apt-get update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
+          fi
       - id: plan
         env:
           MODE: ${{ inputs.mode }}
@@ -195,24 +202,21 @@ jobs:
           PYCODE
           find /tmp/shards -name '*.png' -exec mv {} /tmp/all_frames/ \;
           test "$(find /tmp/all_frames -maxdepth 1 -name '*.png' | wc -l)" -eq "$TOTAL_FRAMES"
-      - name: Install encoder and isolate caption transcriber
+      - name: Ensure ffmpeg is available
         run: |
-          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core python3-venv
-          if python3 -m venv /tmp/cap_venv && /tmp/cap_venv/bin/python -m pip install 'faster-whisper==1.2.1' numpy; then
-            echo 'Caption transcriber installed in venv'
-          else
-            echo 'Caption venv setup failed; the provided script fallback will be used'
-            rm -rf /tmp/cap_venv
+          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+            if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
+              sudo sed -i -E 's|https?://[a-z0-9.-]*ec2\.archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
+            fi
+            sudo apt-get update
+            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
           fi
-      - name: Decode audio and create one-word captions
+      - name: Create one-word captions
         env:
           DURATION: ${{ needs.plan.outputs.duration }}
-        run: |
-          if ! ffmpeg -hide_banner -loglevel error -y -i audio/ep1_audio.mp3 -ar 16000 -ac 1 -c:a pcm_s16le /tmp/episode_caption.wav; then
-            echo 'WAV conversion failed; the provided script fallback will be used'
-            rm -f /tmp/episode_caption.wav
-          fi
-          python3 make_captions.py /tmp/episode_caption.wav /tmp/captions.ass "$DURATION"
+          SCRIPT: >-
+            My brother bought a haunted house for one dollar. He pointed at the creepy cottage. I'm a billionaire landlord now. Suddenly, the house got offended. Its windows flashed yellow. Poof! It turned into a classic Roblox house. My brother laughed. Upgrades already! Poof! Now it was a giant colonial mansion. He flexed so hard his donkey cap spun around. I stepped up to roast the ghost. Bro, this house is so broke, the ghost can't pay rent! The door slammed open. My girlfriend walked out swinging her tote bag. She wasn't scared at all. She kicked the ghost out, raised the rent to five thousand dollars, and locked us outside. Now we live on the sidewalk. Would you buy a one dollar haunted house? Comment yes or no!
+        run: python3 make_captions.py --duration "$DURATION" --text "$SCRIPT" --out /tmp/captions.ass
       - name: Encode episode with audio and captions
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
