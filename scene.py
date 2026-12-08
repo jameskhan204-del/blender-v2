@@ -275,8 +275,8 @@ def main():
     for frame,angle in ((1,0),(at(28),0),(at(28.5),math.radians(30)),(at(29.2),math.radians(-30)),(at(30),math.radians(30)),(at(31),0)):
         bag_pivot.rotation_euler.y=angle; bag_pivot.keyframe_insert(data_path='rotation_euler',frame=frame)
     # Remove off-camera players from solo closeups, including their face arcs.
-    for actor,hidden_shots in ((hero,{2,3,7,8,10,14,15,16}),
-                               (bro,{11,12,13,14,15,16,17})):
+    for actor,hidden_shots in ((hero,{2,3,7,10,14,15,16}),
+                               (bro,{8,11,12,13,14,15,16,17})):
         for obj in actor['root'].children_recursive:
             if obj.type!='MESH': continue
             curve=None
@@ -302,11 +302,11 @@ def main():
         ((-.95,sidewalk-7.7,2.8),(-.95,sidewalk,1.55),33),
         ((6.5,-12.5,2.6),(0,house_y-3,3.7),28),
         ((-2.8,sidewalk-4.0,1.8),(0,sidewalk,1.28),36),
-        ((.65,sidewalk+.85,1.70),(-1.9,sidewalk,1.27),38),
+        ((1.5,sidewalk+1.1,1.68),(-1.9,sidewalk,1.35),32),
         ((-6.5,-13.0,1.1),(0,house_y-3,4.0),26),
         ((2.6,sidewalk-4.5,1.1),(0,sidewalk,1.32),38),
         ((1.4,sidewalk-5.1,1.65),(-1.9,sidewalk+.8,1.27),36),
-        ((.5,sidewalk-10,1.8),(.5,sidewalk,1.3),27),
+        ((-.2,sidewalk-3.4,1.70),(-1.4,sidewalk+2.0,1.35),27),
         ((-4.4,sidewalk-6.0,1.00),(-1.9,sidewalk+.8,1.30),40),
         ((-1.6,gf_start-4.8,1.8),(0,gf_mid,1.2),35),
         ((0,gf_mid-4.4,1.8),(0,gf_mid,1.25),40),
@@ -314,7 +314,7 @@ def main():
         ((-4.4,sidewalk-4.0,3.6),(-1.9,sidewalk,1.2),38),
         ((2.8,sidewalk-4.5,3.6),(0,sidewalk,1.2),37),
         ((2.6,sidewalk-5.4,1.7),(-.3,sidewalk+.15,1.35),32),
-        ((1.4,sidewalk-7.2,1.7),(.7,sidewalk+1,1.35),30),
+        ((.6,sidewalk-11,1.65),(.8,sidewalk+1,1.35),26),
     )
     for index,(position,target,lens) in enumerate(cameras,1):
         frame=start(index); cam.location=position

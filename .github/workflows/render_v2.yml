@@ -26,14 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Ensure ffmpeg is available
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-              sudo sed -i -E 's|https?://[a-z0-9.-]*ec2\.archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
-            fi
-            sudo apt-get update
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
-          fi
+        run: command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
       - id: plan
         env:
           MODE: ${{ inputs.mode }}
@@ -87,8 +80,7 @@ jobs:
         run: curl --fail --location --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
       - name: Install headless software OpenGL
         run: |
-          sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb
-          if ! command -v xauth >/dev/null; then sudo apt-get install -y --no-install-recommends xauth; fi
+          sudo apt-get -o Acquire::Retries=3 update && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb xauth fonts-dejavu-core
       - name: Render frame range
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
@@ -97,7 +89,6 @@ jobs:
           FRAME_LIST: ${{ matrix.frames }}
         run: |
           tar -xf blender-4.2.3-linux-x64.tar.xz
-          sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
           BLENDER_PY=$(find ./blender-4.2.3-linux-x64 -path '*/python/bin/python3.*' -type f -executable -print -quit)
           test -n "$BLENDER_PY"
           "$BLENDER_PY" -m ensurepip
@@ -122,7 +113,7 @@ jobs:
           merge-multiple: true
       - name: Install Pillow and fonts
         run: |
-          sudo apt-get update && sudo apt-get install -y fonts-dejavu-core
+          if [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core; fi
           python3 -m pip install pillow
       - name: Build 20-shot 4x5 contact sheet
         env:
@@ -207,14 +198,7 @@ jobs:
           find /tmp/shards -name '*.png' -exec mv {} /tmp/all_frames/ \;
           test "$(find /tmp/all_frames -maxdepth 1 -name '*.png' | wc -l)" -eq "$TOTAL_FRAMES"
       - name: Ensure ffmpeg is available
-        run: |
-          if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
-            if [ -f /etc/apt/sources.list.d/ubuntu.sources ]; then
-              sudo sed -i -E 's|https?://[a-z0-9.-]*ec2\.archive\.ubuntu\.com/ubuntu|https://archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list.d/ubuntu.sources
-            fi
-            sudo apt-get update
-            sudo DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends ffmpeg
-          fi
+        run: command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
       - name: Create one-word captions
         env:
           DURATION: ${{ needs.plan.outputs.duration }}
