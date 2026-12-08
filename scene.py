@@ -13,7 +13,7 @@ from hero_red import build_hero_red
 from faces import set_face_timeline, save_contact_sheet
 import world_base as world
 from props.tree_oak import build_tree_oak
-from structures.house_craftsman import build_house_craftsman
+from structures.house_colonial import build_house_colonial
 
 
 def main():
@@ -50,10 +50,10 @@ def main():
     hero = build_hero_red()
     h = world.lock_hero_scale(hero['root'])
     layout = world.build_suburban_world(style='day')
-    build_house_craftsman(location=(0, layout['house_y'], 0))
-    build_tree_oak(location=(-5.4*h, layout['house_y']-1.2*h, 0),
+    build_house_colonial(location=(0, layout['house_y'], 0))
+    build_tree_oak(location=(-7.0*h, layout['house_y']+1.2*h, 0),
                    rot_z=.28, scale_mult=1.0, leaf_tint=(1.0,1.0,1.0), name='Oak Left')
-    build_tree_oak(location=(5.7*h, layout['house_y']-.1*h, 0),
+    build_tree_oak(location=(6.8*h, layout['house_y']+1.3*h, 0),
                    rot_z=-.65, scale_mult=.9, leaf_tint=(.94,1.0,.92), name='Oak Right')
     # Hero stands on the camera-side sidewalk as a scale reference.
     hero['root'].location.x = -.60*h
@@ -63,7 +63,7 @@ def main():
     set_face_timeline(hero['face_map'], [(1,'smile'), (17,'smirk'), (33,'shocked')])
 
     # Wide portrait establishing shot: the near Hero stays prominent while the
-    # perspective includes the full house, garage and framing trees behind him.
+    # perspective includes the full house, chimney and framing trees behind him.
     camera_target = Vector((0, 4.0*h, 2.55*h))
     bpy.ops.object.camera_add(location=(0, -8.1*h, 1.75*h))
     camera = bpy.context.object
