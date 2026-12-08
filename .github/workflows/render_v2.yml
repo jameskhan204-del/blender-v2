@@ -85,6 +85,10 @@ jobs:
       - name: Download Blender on cache miss
         if: steps.blender-cache.outputs.cache-hit != 'true'
         run: curl --fail --location --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+      - name: Install headless software OpenGL
+        run: |
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb
+          if ! command -v xauth >/dev/null; then sudo apt-get install -y --no-install-recommends xauth; fi
       - name: Render frame range
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
@@ -98,7 +102,7 @@ jobs:
           test -n "$BLENDER_PY"
           "$BLENDER_PY" -m ensurepip
           "$BLENDER_PY" -m pip install pillow
-          ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --frame-list "$FRAME_LIST" --out-dir png --config config.json
+          LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe xvfb-run -a ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --frame-list "$FRAME_LIST" --out-dir png --config config.json
       - uses: actions/upload-artifact@v4
         with:
           name: frames-part-${{ matrix.index }}
