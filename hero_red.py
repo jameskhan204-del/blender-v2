@@ -7,6 +7,7 @@ from pathlib import Path
 import bpy
 from mathutils import Matrix, Vector
 from PIL import Image, ImageDraw, ImageFont
+from faces import attach_swappable_faces
 
 PI = math.pi
 
@@ -342,7 +343,6 @@ def build_hero_red():
     matte=solid('Headphone matte','#1b1d22',.40,.16)
     pad=solid('Headphone pad','#101114',.72)
     accent=solid('Headphone accent','#3b404a',.28,.45)
-    face=image_material('Natural shocked face',face_image(),.36,True)
     front=image_material('Jacket front',jacket_image(),.52)
     back=image_material('Jacket back',jacket_back_image(),.54)
     sleeve=image_material('Varsity sleeve',sleeve_image(),.52)
@@ -354,7 +354,12 @@ def build_hero_red():
     rounded_box('Torso',(1.99,1.99,.99),(0,3,0),[front,back,back,back,black,black],root)
     rounded_box('Left Arm',(.99,1.99,.99),(-1.50,3,0),[sleeve,sleeve,sleeve,sleeve,white,skin],root)
     rounded_box('Right Arm',(.99,1.99,.99),(1.50,3,0),[sleeve,sleeve,sleeve,sleeve,white,skin],root)
-    r6_head(root,skin); face_arc(root,face)
+    r6_head(root,skin)
+    head_group=bpy.data.objects.new('headGroup',None)
+    bpy.context.collection.objects.link(head_group)
+    head_group.parent=root
+    head_group.location=(0,0,4.58)
+    face_map=attach_swappable_faces(head_group,default_face='shocked')
     bpy.ops.mesh.primitive_uv_sphere_add(segments=28, ring_count=20, location=mapped((0,4.78,-.10)))
     cap=bpy.context.object; cap.name='Inner Hair Skull Cap'; cap.scale=(.59*1.02,.59*.94,.59*.88); cap.parent=root; cap.data.materials.append(dark)
     for poly in cap.data.polygons: poly.use_smooth=True
@@ -390,4 +395,4 @@ def build_hero_red():
         fluffy(a,(-1 if a<0 else 1)*.24,.30,.24,.36,.17,.042,bright if i%2==0 else red,.67)
     blade(root,[(.02,.64,0),(.24,.74,-.02),(.50,.80,-.06),(.72,.88,-.08)],.11,.032,bright,'Crown Flick Right')
     blade(root,[(-.02,.64,.02),(-.26,.74,.04),(-.52,.76,.02),(-.72,.72,0)],.12,.035,red,'Crown Flick Left')
-    return root
+    return {'root': root, 'head_group': head_group, 'face_map': face_map}

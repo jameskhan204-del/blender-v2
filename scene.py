@@ -10,6 +10,7 @@ from mathutils import Vector
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from hero_red import build_hero_red
+from faces import set_face_timeline, save_contact_sheet
 
 
 def main():
@@ -53,14 +54,12 @@ def main():
     ground.data.materials.append(ground_mat)
 
     hero = build_hero_red()
-    hero.rotation_euler.z = 0
-    hero.keyframe_insert(data_path="rotation_euler", frame=1)
-    if frames > 1:
-        hero.rotation_euler.z = 2 * math.pi
-        hero.keyframe_insert(data_path="rotation_euler", frame=frames)
-        for curve in hero.animation_data.action.fcurves:
-            for point in curve.keyframe_points:
-                point.interpolation = "LINEAR"
+    set_face_timeline(hero['face_map'], [
+        (1, 'smile'), (4, 'laugh'), (8, 'wink'), (11, 'smirk'),
+        (15, 'cool'), (18, 'evil'), (21, 'stare'), (25, 'disbelief'),
+        (28, 'nervous'), (32, 'sad'), (35, 'surprised'), (39, 'shocked'),
+        (42, 'angry'), (45, 'roar'),
+    ])
 
     # #141518 in linear RGB, to match the source's sRGB studio background.
     def linear(c):
@@ -85,10 +84,11 @@ def main():
     area_light("Cool Fill", (-3, -3, 3), 180, (.77, .85, 1), 4)
     area_light("White Rim", (0, 3, 4), 400, (1, 1, 1), 3)
 
-    bpy.ops.object.camera_add(location=(0, -5.3, .95))
+    camera_target = Vector((0, 0, 1.58))
+    bpy.ops.object.camera_add(location=(0, -2.2, 1.58))
     camera = bpy.context.object
     camera.name = "Camera"
-    camera.rotation_euler = (target - camera.location).to_track_quat("-Z", "Y").to_euler()
+    camera.rotation_euler = (camera_target - camera.location).to_track_quat("-Z", "Y").to_euler()
     camera.data.lens = 45
     camera.data.sensor_fit = "VERTICAL"
     camera.data.dof.use_dof = False
@@ -96,6 +96,8 @@ def main():
 
     output = Path(opts.out_dir)
     output.mkdir(parents=True, exist_ok=True)
+    if opts.start_frame == 1:
+        save_contact_sheet(output / "faces_sheet.png")
     for frame in range(opts.start_frame, opts.end_frame + 1):
         scene.frame_set(frame)
         scene.render.filepath = str(output / f"{frame:06d}.png")

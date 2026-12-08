@@ -116,7 +116,7 @@ jobs:
           from pathlib import Path
           frames = int(os.environ['FRAMES'])
           expected = {f'{i:06d}.png' for i in range(1, frames + 1)}
-          actual = {p.name for p in Path('png').glob('*.png')}
+          actual = {p.name for p in Path('png').glob('*.png') if p.name != 'faces_sheet.png'}
           if actual != expected:
               raise SystemExit(f'Frame mismatch: missing {len(expected - actual)}, unexpected {len(actual - expected)}')
           with open('config.json') as f:
@@ -141,4 +141,10 @@ jobs:
         with:
           name: frame_0001.png
           path: frame_0001.png
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: ${{ hashFiles('png/faces_sheet.png') != '' }}
+        with:
+          name: faces_sheet.png
+          path: png/faces_sheet.png
           if-no-files-found: error
