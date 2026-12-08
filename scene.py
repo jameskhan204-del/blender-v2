@@ -194,9 +194,9 @@ def main():
         pivot.keyframe_insert(data_path='rotation_euler',frame=at(seconds))
     # Brother points toward the house, then performs a double-bicep flex.
     for sec,angle in ((1.9,0),(2.3,105),(3.8,105),(4.0,0)): pose(bl,sec,(angle,0,0))
-    for pivot,sign in ((bl,1),(br,-1)):
+    for pivot,direction in ((bl,1),(br,-1)):
         for sec,angle in ((12.9,0),(13.2,115),(20.8,115),(21.0,0)):
-            pose(pivot,sec,(0,sign*angle,0))
+            pose(pivot,sec,(0,direction*angle,0))
     # Sine sampled at quarter-cycles: hips alternate and arms counter-swing.
     def walk(legs,arms,t0,t1):
         span=t1-t0; steps=max(2,round(span*4))
