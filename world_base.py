@@ -107,13 +107,38 @@ def ground_textures():
     return grass,road
 
 
+def _sky_scenery(style):
+    """Simple distant silhouette geometry, cloud puffs and emissive stars."""
+    rng=random.Random(20261208)
+    if style == 'day':
+        pine=material('Distant pine silhouette','#153e2f',.95)
+        for i in range(43):
+            x=(i-21)*3.2; y=55+rng.uniform(-2,3); ht=rng.uniform(7,13)
+            bpy.ops.mesh.primitive_cone_add(vertices=5,radius1=rng.uniform(2.2,3.4),radius2=0,depth=ht,location=(x,y,ht/2))
+            obj=bpy.context.object; obj.name='Distant pine silhouette'; obj.data.materials.append(pine)
+        cloud=material('Soft white cloud puffs','#f8fbff',.9)
+        bsdf=cloud.node_tree.nodes.get('Principled BSDF'); bsdf.inputs['Emission Color'].default_value=rgb('#eaf5ff'); bsdf.inputs['Emission Strength'].default_value=.3
+        for cx,cz in ((-35,34),(-12,43),(17,36),(45,46)):
+            for i in range(7):
+                bpy.ops.mesh.primitive_uv_sphere_add(segments=12,ring_count=8,radius=1,location=(cx+(i-3)*2.8,67,cz+rng.uniform(-1,1)))
+                obj=bpy.context.object; obj.name='Soft cloud puff'; obj.scale=(3.1,1.1,rng.uniform(1.3,2.5)); obj.data.materials.append(cloud)
+    elif style == 'spooky_dusk':
+        star=material('Bright twilight stars','#fffbe2',.4)
+        bsdf=star.node_tree.nodes.get('Principled BSDF'); bsdf.inputs['Emission Color'].default_value=rgb('#fff4c5'); bsdf.inputs['Emission Strength'].default_value=5
+        for i in range(95):
+            x=rng.uniform(-90,90); z=rng.uniform(13,76); y=rng.uniform(72,85); r=rng.uniform(.15,.38)
+            bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=1,radius=r,location=(x,y,z))
+            obj=bpy.context.object; obj.name='Chunky bright star'; obj.data.materials.append(star)
+
+
 def build_suburban_world(style='day'):
-    if style not in ('day','sunset','night'):
+    if style not in ('day','sunset','night','spooky_dusk'):
         raise ValueError(f'Unknown sky preset: {style}')
     presets={
-        'day':('#d8eeff','#87cefa',3.0,(1.0,.97,.91),.8),
+        'day':('#4db8ff','#1b75d0',3.0,(1.0,.97,.91),1.25),
         'sunset':('#ffca9c','#8c7ab1',1.7,(1.0,.65,.39),.55),
         'night':('#273d63','#0a1028',.35,(.48,.60,1.0),.25),
+        'spooky_dusk':('#1b2345','#0c1024',1.0,(1.0,.73,.49),1.0),
     }
     horizon,zenith,sun_power,sun_color,world_power=presets[style]
     world=bpy.data.worlds.new('Suburban Sky '+style); bpy.context.scene.world=world; world.use_nodes=True
@@ -131,6 +156,17 @@ def build_suburban_world(style='day'):
     bpy.ops.object.light_add(type='AREA',location=(-10,-14,18))
     fill=bpy.context.object; fill.name='Soft Cool Fill'; fill.data.energy=1800; fill.data.color=(.78,.87,1); fill.data.size=20
     fill.rotation_euler=(Vector((0,0,1))-fill.location).to_track_quat('-Z','Y').to_euler()
+    if style == 'spooky_dusk':
+        bpy.context.scene.view_settings.view_transform = 'AgX'
+        bpy.context.scene.view_settings.look = 'AgX - Medium High Contrast'
+        # Gentle warm key and rim on the camera-side sidewalk.
+        for label,position,target,energy,size,color in (
+            ('Warm character key',(-4,-14,7),(0,-9,1),850,7,(1,.72,.48)),
+            ('Warm character rim',(4,-4,6),(0,-9,1),1100,5,(1,.53,.25))):
+            bpy.ops.object.light_add(type='AREA',location=position)
+            lamp=bpy.context.object; lamp.name=label; lamp.data.energy=energy; lamp.data.size=size; lamp.data.color=color
+            lamp.rotation_euler=(Vector(target)-lamp.location).to_track_quat('-Z','Y').to_euler()
+    _sky_scenery(style)
     grass,asphalt=ground_textures()
     grass_mat=image_material('Grass tiled #3a8f38',grass,.88,repeat=(60,60,1))
     road_mat=image_material('Asphalt tiled #2c2f34',asphalt,.92,repeat=(35,3,1))

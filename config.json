@@ -1,1 +1,12 @@
-{"width": 540, "height": 960, "output_width": 720, "output_height": 1280, "fps": 24, "frames": 48, "samples": 4, "max_bounces": 1, "shards": 8}
+{
+  "width": 540,
+  "height": 960,
+  "output_width": 720,
+  "output_height": 1280,
+  "fps": 24,
+  "frames": 48,
+  "samples": 4,
+  "max_bounces": 1,
+  "shards": 8,
+  "audio_path": "audio/ep1_audio.mp3"
+}

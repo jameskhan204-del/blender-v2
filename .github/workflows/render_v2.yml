@@ -1,59 +1,59 @@
 name: Render Blender v2
-
 on:
   workflow_dispatch:
     inputs:
-      frames:
-        description: 'Frame count (blank uses config.json)'
-        required: false
-        type: string
-      shards:
-        description: 'Parallel shards (blank uses config.json)'
-        required: false
-        type: string
-
+      mode:
+        description: 'Preview four key frames or render the full episode'
+        type: choice
+        options: [preview, full]
+        default: preview
+        required: true
 permissions:
   contents: read
-
 jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
       matrix: ${{ steps.plan.outputs.matrix }}
-      frames: ${{ steps.plan.outputs.frames }}
+      total_frames: ${{ steps.plan.outputs.total_frames }}
+      duration: ${{ steps.plan.outputs.duration }}
     steps:
       - uses: actions/checkout@v4
+      - name: Install audio probe
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - id: plan
         env:
-          FRAMES_INPUT: ${{ inputs.frames }}
-          SHARDS_INPUT: ${{ inputs.shards }}
+          MODE: ${{ inputs.mode }}
         run: |
           python3 - <<'PY'
-          import json, os
-          with open('config.json') as f:
-              config = json.load(f)
-          def positive_integer(text, name):
-              if not text.isascii() or not text.isdecimal():
-                  raise ValueError(f'{name} must be a positive integer')
-              return int(text)
-          frames = positive_integer(os.environ['FRAMES_INPUT'] or str(config['frames']), 'frames')
-          shards = positive_integer(os.environ['SHARDS_INPUT'] or str(config['shards']), 'shards')
-          if not 1 <= frames <= 999999 or not 1 <= shards <= min(frames, 256):
-              raise ValueError('Require 1 <= frames <= 999999 and 1 <= shards <= min(frames, 256)')
-          ranges = []
-          for i in range(shards):
-              start = i * frames // shards + 1
-              end = (i + 1) * frames // shards
-              ranges.append({'index': i, 'start': start, 'end': end})
-          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
-              print('matrix=' + json.dumps({'include': ranges}, separators=(',', ':')), file=f)
-              print('frames=' + str(frames), file=f)
+          import decimal, json, os, subprocess
+          from pathlib import Path
+          cfg=json.loads(Path('config.json').read_text())
+          audio=cfg['audio_path']
+          if not Path(audio).is_file(): raise FileNotFoundError(audio)
+          duration=subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',audio],text=True).strip()
+          seconds=decimal.Decimal(duration)
+          if not seconds.is_finite() or seconds <= 0: raise ValueError('Audio duration must be positive')
+          total=int((seconds*24).to_integral_value(rounding=decimal.ROUND_CEILING))
+          if total<100 or total>999999: raise ValueError('Audio frame count is out of supported range')
+          mode=os.environ['MODE']
+          if mode == 'preview':
+              positions=[1]+[1+round((total-1)*p) for p in (.25,.55,.85)]
+              if len(set(positions))!=4: raise ValueError('Preview frame positions must be distinct')
+              pieces=[{'index':i,'start':f,'end':f} for i,f in enumerate(positions)]
+          elif mode == 'full':
+              pieces=[{'index':i,'start':i*total//8+1,'end':(i+1)*total//8} for i in range(8)]
+          else: raise ValueError('Unknown mode: '+mode)
+          with open(os.environ['GITHUB_OUTPUT'],'a') as out:
+              print('matrix='+json.dumps({'include':pieces},separators=(',',':')),file=out)
+              print('total_frames='+str(total),file=out)
+              print('duration='+duration,file=out)
+          print('Audio seconds:',duration,'total frames:',total,'mode:',mode,'jobs:',pieces)
           PY
-
   render:
     needs: plan
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
@@ -66,10 +66,10 @@ jobs:
           key: blender-4.2.3-linux-x64-tar-v1
       - name: Download Blender on cache miss
         if: steps.blender-cache.outputs.cache-hit != 'true'
-        run: curl --fail --location --retry 3 --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
-      - name: Extract and render shard
+        run: curl --fail --location --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
+      - name: Render frame range
         env:
-          FRAMES: ${{ needs.plan.outputs.frames }}
+          TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
           START: ${{ matrix.start }}
           END: ${{ matrix.end }}
         run: |
@@ -79,79 +79,94 @@ jobs:
           test -n "$BLENDER_PY"
           "$BLENDER_PY" -m ensurepip
           "$BLENDER_PY" -m pip install pillow
-          python3 - <<'PY'
-          import json, os
-          with open('config.json') as f:
-              config = json.load(f)
-          config['frames'] = int(os.environ['FRAMES'])
-          with open('render-config.json', 'w') as f:
-              json.dump(config, f)
-          PY
-          ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --out-dir png --config render-config.json
+          ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --out-dir png --config config.json
       - uses: actions/upload-artifact@v4
         with:
-          name: png-shard-${{ matrix.index }}
+          name: frames-part-${{ matrix.index }}
           path: png/*.png
           if-no-files-found: error
           retention-days: 1
-
-  mux:
+  preview:
+    if: inputs.mode == 'preview'
     needs: [plan, render]
     runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: frames-part-*
+          path: png
+          merge-multiple: true
+      - name: Verify four preview frames
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          paths=sorted(Path('png').glob('*.png'))
+          if len(paths)!=4: raise ValueError(f'Expected four preview PNGs, got {len(paths)}')
+          print('Preview frames:',*[p.name for p in paths])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preview_frames
+          path: png/*.png
+          if-no-files-found: error
+          retention-days: 7
+  full:
+    if: inputs.mode == 'full'
+    needs: [plan, render]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: png-shard-*
+          pattern: frames-part-*
           path: png
           merge-multiple: true
-      - name: Install ffmpeg
-        run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Verify frames and encode
+      - name: Install ffmpeg and caption transcriber
+        run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg fonts-dejavu-core
+          python3 -m pip install faster-whisper
+      - name: Verify frames and produce word captions
         env:
-          FRAMES: ${{ needs.plan.outputs.frames }}
+          TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |
           python3 - <<'PY'
           import json, os
           from pathlib import Path
-          frames = int(os.environ['FRAMES'])
-          expected = {f'{i:06d}.png' for i in range(1, frames + 1)}
-          actual = {p.name for p in Path('png').glob('*.png') if p.name != 'faces_sheet.png'}
-          if actual != expected:
-              raise SystemExit(f'Frame mismatch: missing {len(expected - actual)}, unexpected {len(actual - expected)}')
-          with open('config.json') as f:
-              config = json.load(f)
-          for key in ('fps', 'output_width', 'output_height'):
-              if int(config[key]) <= 0:
-                  raise ValueError(f'{key} must be positive')
+          from faster_whisper import WhisperModel
+          cfg=json.loads(Path('config.json').read_text())
+          total=int(os.environ['TOTAL_FRAMES'])
+          expected={f'{i:06d}.png' for i in range(1,total+1)}
+          actual={p.name for p in Path('png').glob('*.png')}
+          if actual!=expected: raise ValueError(f'Frame mismatch: missing {len(expected-actual)}, unexpected {len(actual-expected)}')
+          model=WhisperModel('tiny',device='cpu',compute_type='int8')
+          segments,info=model.transcribe(cfg['audio_path'],word_timestamps=True,vad_filter=True,beam_size=1)
+          def stamp(seconds):
+              cs=max(0,round(seconds*100)); h,cs=divmod(cs,360000); m,cs=divmod(cs,6000); s,cs=divmod(cs,100)
+              return f'{h}:{m:02d}:{s:02d}.{cs:02d}'
+          head='''[Script Info]\nScriptType: v4.00+\nPlayResX: 720\nPlayResY: 1280\n[V4+ Styles]\nFormat: Name,Fontname,Fontsize,PrimaryColour,SecondaryColour,OutlineColour,BackColour,Bold,Italic,Underline,StrikeOut,ScaleX,ScaleY,Spacing,Angle,BorderStyle,Outline,Shadow,Alignment,MarginL,MarginR,MarginV,Encoding\nStyle: Caption,DejaVu Sans,62,&H00FFFFFF,&H00FFFFFF,&H00000000,&H00000000,-1,0,0,0,100,100,0,0,1,5,0,8,30,30,375,1\n[Events]\nFormat: Layer,Start,End,Style,Name,MarginL,MarginR,MarginV,Effect,Text\n'''
+          words=[]
+          for seg in segments:
+              for word in seg.words or []:
+                  text=word.word.strip().upper().replace('{','').replace('}','').replace('\\','')
+                  if text and word.end>word.start:
+                      words.append(f'Dialogue: 0,{stamp(word.start)},{stamp(word.end)},Caption,,0,0,0,,{text}\n')
+          if not words: raise ValueError('Speech transcription yielded no word captions')
+          Path('captions.ass').write_text(head+''.join(words),encoding='utf-8')
           PY
+      - name: Encode episode with audio and captions
+        env:
+          TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
+        run: |
           FPS=$(python3 -c "import json; print(int(json.load(open('config.json'))['fps']))")
           OUT_W=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_width']))")
           OUT_H=$(python3 -c "import json; print(int(json.load(open('config.json'))['output_height']))")
-          test -n "$FPS" && test -n "$OUT_W" && test -n "$OUT_H"
-          echo "FPS=$FPS OUT_W=$OUT_W OUT_H=$OUT_H"
-          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -frames:v "$FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos" -c:v libx264 -pix_fmt yuv420p -an test_v2.mp4
-          cp png/000001.png frame_0001.png
-          if [ "$FRAMES" -ge 24 ]; then cp png/000024.png frame_0024.png; fi
+          AUDIO=$(python3 -c "import json; print(json.load(open('config.json'))['audio_path'])")
+          test -n "$FPS" && test -n "$OUT_W" && test -n "$OUT_H" && test -f "$AUDIO"
+          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i 'png/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "scale=${OUT_W}:${OUT_H}:flags=lanczos,ass=captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -shortest episode_01.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: test_v2.mp4
-          path: test_v2.mp4
+          name: episode_01
+          path: episode_01.mp4
           if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        with:
-          name: frame_0001.png
-          path: frame_0001.png
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: ${{ hashFiles('frame_0024.png') != '' }}
-        with:
-          name: frame_0024.png
-          path: frame_0024.png
-          if-no-files-found: error
-      - uses: actions/upload-artifact@v4
-        if: ${{ hashFiles('png/faces_sheet.png') != '' }}
-        with:
-          name: faces_sheet.png
-          path: png/faces_sheet.png
-          if-no-files-found: error
+          retention-days: 7
