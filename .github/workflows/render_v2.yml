@@ -100,6 +100,8 @@ jobs:
           pattern: png-shard-*
           path: png
           merge-multiple: true
+      - name: Install ffmpeg
+        run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Verify frames and encode
         env:
           FRAMES: ${{ needs.plan.outputs.frames }}
