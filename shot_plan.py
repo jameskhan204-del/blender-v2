@@ -1,35 +1,21 @@
-"""Pure-Python frame-accurate shared shot plan for Episode 1."""
+"""Fixed preview frames for Episode 2."""
 import sys
 
-# Equal, adjacent 5% story intervals. Fractions are metadata; frame partitioning
-# below uses integer arithmetic so every frame belongs to exactly one shot.
-_DESCRIPTIONS = (
-    ('wide', 'Village establishing'), ('brother', 'Landlord boasts'),
-    ('brother', 'Proud pointing'), ('hero', 'Nervous house shake'),
-    ('brother', 'Surprised flashing windows'), ('wide', 'Poof classic reveal'),
-    ('brother', 'Upgrades laugh'), ('brother', 'Flexes proudly'),
-    ('wide', 'Poof colonial reveal'), ('brother', 'Cap spin'),
-    ('hero', 'Roast setup'), ('hero', 'Roaring punchline'),
-    ('hero', 'Roast reaction'), ('gf', 'GF exits mansion'),
-    ('gf', 'GF wink'), ('gf_sign', 'Rent sign reveal'),
-    ('gf', 'GF proud by mansion'), ('hero', 'Hero shocked'),
-    ('brother', 'Brother sad'), ('wide', 'Sidewalk aftermath'),
-)
-SHOTS = tuple({'id':f'S{i+1:02d}','start':i/20,'end':(i+1)/20,
-               'subject':subject,'description':description}
-              for i,(subject,description) in enumerate(_DESCRIPTIONS))
+PREVIEW_FRAMES = (52, 150, 240, 330, 420, 510, 607, 705, 802, 892,
+                  975, 1065, 1162, 1260, 1335, 1410, 1485, 1552, 1620, 1678)
 
 
 def get_shot_ranges(total_frames):
-    """Return S01..S20, inclusive start/end and integer midpoint, no gaps."""
-    if isinstance(total_frames,bool) or not isinstance(total_frames,int) or total_frames < 20:
-        raise ValueError('total_frames must be an integer >= 20')
-    return [(shot['id'],i*total_frames//20+1,(i+1)*total_frames//20,
-             (i*total_frames//20+1+(i+1)*total_frames//20)//2)
-            for i,shot in enumerate(SHOTS)]
+    """Return labeled, adjacent ranges containing the requested preview frames."""
+    if isinstance(total_frames, bool) or not isinstance(total_frames, int) or total_frames < PREVIEW_FRAMES[-1]:
+        raise ValueError('total_frames must include all Episode 2 preview frames')
+    boundaries = [0] + [(a + b) // 2 for a, b in zip(PREVIEW_FRAMES, PREVIEW_FRAMES[1:])] + [total_frames]
+    return [(f'S{i+1:02d}', boundaries[i] + 1, boundaries[i+1], frame)
+            for i, frame in enumerate(PREVIEW_FRAMES)]
 
 
 if __name__ == '__main__':
-    if len(sys.argv)!=2: raise SystemExit('usage: shot_plan.py TOTAL_FRAMES')
-    for _,_,_,midpoint in get_shot_ranges(int(sys.argv[1])):
-        print(midpoint)
+    if len(sys.argv) != 2:
+        raise SystemExit('usage: shot_plan.py TOTAL_FRAMES')
+    for _, _, _, frame in get_shot_ranges(int(sys.argv[1])):
+        print(frame)
