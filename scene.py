@@ -522,8 +522,8 @@ class ActorRig:
             "point_r":      {"l_arm": (-0.12, -0.08, 0.0),  "r_arm": (-1.42, 0.58, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "hold_r":       {"l_arm": (0.04, -0.04, 0.0),   "r_arm": (-1.28, 0.06, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "hold_both":    {"l_arm": (-0.95, 0.14, 0.0),   "r_arm": (-0.95, -0.14, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "hold_bear":    {"l_arm": (-0.96, 0.24, 0.0),   "r_arm": (-1.02, -0.24, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "shrug_bear":   {"l_arm": (-0.52, -0.38, 0.0),  "r_arm": (-0.58, 0.38, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "hold_bear":    {"l_arm": (-1.08, 0.24, 0.0),   "r_arm": (-0.76, -0.22, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "shrug_bear":   {"l_arm": (-0.75, -0.22, 0.0),  "r_arm": (-0.58, 0.18, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "panic":        {"l_arm": (-1.68, -0.68, 0.0),  "r_arm": (-1.68, 0.68, 0.0),   "l_leg": (0.06, 0, 0),    "r_leg": (-0.06, 0, 0)},
             "crossed":      {"l_arm": (-0.85, 0.38, 0.0),   "r_arm": (-0.85, -0.38, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "laugh_hold":   {"l_arm": (-1.22, -0.06, 0.0),  "r_arm": (-0.65, 0.32, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
@@ -721,9 +721,9 @@ def build_city_rooftop_terrace():
     add_cyl("RoseVase", (0.0, 0.14, 0.98), 0.055, 0.18, m_gold, parent=table)
     add_cyl("RoseStem", (0.0, 0.14, 1.12), 0.012, 0.18, m_stem, parent=table)
     add_sphere("RoseBud", (0.0, 0.14, 1.22), 0.055, m_rose, parent=table)
-    for cx in (-0.18, 0.18):
-        add_cyl(f"CandleStick_{cx}", (cx, -0.14, 0.98), 0.025, 0.18, m_trim, parent=table)
-        add_sphere(f"CandleFlame_{cx}", (cx, -0.14, 1.10), 0.032, m_flame, scale=(0.8, 0.8, 1.4), parent=table)
+    for ci, (cx, cy, ch) in enumerate([(-0.20, -0.14, 0.18), (0.0, -0.19, 0.24), (0.20, -0.14, 0.18)]):
+        add_cyl(f"CandleStick_{ci}", (cx, cy, 0.90 + ch * 0.5), 0.025, ch, m_trim, parent=table)
+        add_sphere(f"CandleFlame_{ci}", (cx, cy, 0.90 + ch + 0.035), 0.034, m_flame, scale=(0.8, 0.8, 1.45), parent=table)
 
     return {"door_pivot": door_pivot, "table": table}
 
@@ -833,22 +833,27 @@ def build_props_and_fx(hero, brother):
     fart_clouds = [add_sphere(f"FartCloud_{i}", (0.0, 1.1, 0.8), 0.12 + (i % 3) * 0.035, m_fart) for i in range(10)]
     shock_rings = [add_torus(f"ShockRing_{i}", (-0.15, 1.15, 0.68), 0.28, 0.03, m_wave_pink, rot=(math.pi / 2, 0, 0)) for i in range(4)]
 
-    # 4. Speech Bubble Sign from Speaker: '"I STILL SLEEP WITH A PINK TEDDY BEAR!"' (S08)
+    # 4. Pink Secret Sign held by BROTHER's hand in S08 (NO floating board!)
     voice_png = render_sign_png(
         "speaker_voice_bubble.png",
-        [('"I STILL SLEEP WITH', 80), ('A PINK TEDDY BEAR!"', 82)],
-        bg=(255, 250, 225),
+        [('"I STILL SLEEP WITH', 68), ('A PINK TEDDY BEAR!"', 70)],
+        bg=(255, 240, 246),
         border=(235, 32, 118),
-        colors=[(24, 22, 28), (225, 24, 112)],
+        colors=[(24, 22, 28), (215, 20, 102)],
         size=(1024, 560),
     )
-    voice_sign = add_sign_panel("SpeakerVoiceSign", (-0.28, 1.05, 1.78), 1.08, 0.58, voice_png, backing_mat=m_wave_pink)
+    voice_sign = bpy.data.objects.new("SpeakerVoiceSign", None)
+    bpy.context.scene.collection.objects.link(voice_sign)
+    voice_sign.parent = brother.hand_sockets["l_arm"]
+    voice_sign.location = (-0.06, -0.06, 0.08)
+    add_sign_panel("SpeakerVoiceFace", (0, 0, 0), 0.88, 0.48, voice_png, parent=voice_sign, backing_mat=m_wave_pink)
 
-    # 5. Giant Plush PINK TEDDY BEAR attached directly to Hero's LEFT hand socket (S09-S14)!
+    # 5. Giant Plush PINK TEDDY BEAR hugged snugly under Hero's RIGHT arm (r_arm pivot, touching arm & chest!)
     teddy = bpy.data.objects.new("GiantPinkTeddyRoot", None)
     bpy.context.scene.collection.objects.link(teddy)
-    teddy.parent = hero.hand_sockets["l_arm"]
-    teddy.location = (-0.04, -0.10, -0.02)
+    teddy.parent = hero.pivots["r_arm"]
+    teddy.location = (0.04, -0.02, -0.32)
+    teddy.rotation_euler = (0.18, 0.0, 0.15)
     add_sphere("BearBelly", (0, 0, 0.0), 0.22, m_bear_pink, scale=(1.0, 0.88, 1.15), parent=teddy)
     add_sphere("BearTummyPatch", (0, -0.16, -0.01), 0.13, m_bear_snout, scale=(0.95, 0.45, 1.05), parent=teddy)
     add_sphere("BearHead", (0, -0.02, 0.30), 0.18, m_bear_pink, parent=teddy)
@@ -864,12 +869,12 @@ def build_props_and_fx(hero, brother):
     add_sphere("BearLegL", (-0.12, -0.06, -0.22), 0.085, m_bear_pink, scale=(0.9, 1.25, 0.85), parent=teddy)
     add_sphere("BearLegR", (0.12, -0.06, -0.22), 0.085, m_bear_pink, scale=(0.9, 1.25, 0.85), parent=teddy)
 
-    # 6. Giant BABY BOTTLE attached directly to Hero's RIGHT hand socket (S09-S14)!
+    # 6. Giant BABY BOTTLE gripped directly inside Hero's LEFT hand (l_arm socket, hand touching bottle!)
     bottle = bpy.data.objects.new("GiantBabyBottleRoot", None)
     bpy.context.scene.collection.objects.link(bottle)
-    bottle.parent = hero.hand_sockets["r_arm"]
-    bottle.location = (0.02, -0.08, 0.02)
-    bottle.rotation_euler = (0.25, -0.20, 0.0)
+    bottle.parent = hero.hand_sockets["l_arm"]
+    bottle.location = (0.0, 0.01, 0.04)
+    bottle.rotation_euler = (0.15, 0.14, 0.0)
     add_cyl("BottleBody", (0, 0, 0.0), 0.075, 0.28, m_bottle_milk, parent=bottle)
     add_cyl("BottleCollar", (0, 0, 0.16), 0.082, 0.05, m_bottle_ring, parent=bottle)
     add_sphere("BottleNipple", (0, 0, 0.22), 0.038, m_nipple, scale=(0.9, 0.9, 1.45), parent=bottle)
@@ -877,7 +882,7 @@ def build_props_and_fx(hero, brother):
     # 7. School Group Chat Poster held by laughing Brother in School Hallway (S13)
     school_png = render_sign_png(
         "school_chat_sign.png",
-        [("TEDDY BEAR", 148), ("BOY!", 175)],
+        [("TEDDY BEAR", 104), ("BOY!", 132)],
         bg=(255, 234, 48),
         border=(215, 20, 20),
         colors=[(20, 20, 26), (215, 18, 18)],
@@ -886,8 +891,8 @@ def build_props_and_fx(hero, brother):
     school_sign = bpy.data.objects.new("SchoolChatSign", None)
     bpy.context.scene.collection.objects.link(school_sign)
     school_sign.parent = brother.hand_sockets["l_arm"]
-    school_sign.location = (-0.12, -0.12, 0.06)
-    add_sign_panel("SchoolSignFace", (0, 0, 0), 0.80, 0.48, school_png, parent=school_sign, backing_mat=m_gold)
+    school_sign.location = (-0.22, -0.06, 0.08)
+    add_sign_panel("SchoolSignFace", (0, 0, 0), 0.78, 0.46, school_png, parent=school_sign, backing_mat=m_gold)
 
     # 8. Cartoon Blue Sweat Drop anchored cleanly beside Hero's temple on hero.root (z = 1.58)!
     sweat_drop = bpy.data.objects.new("HeroSweatDrop", None)
@@ -990,24 +995,37 @@ def setup_lighting_and_render(cfg):
     sc.collection.objects.link(sun_obj)
     sun_obj.rotation_euler = (0.85, 0.22, -0.58)
 
-    # Cool blue-grey night rooftop front fill (keeps characters readable without killing night mood)
+    # Cool blue-grey night rooftop front fill (subtle so warm candlelight dominates S01-S03)
     fill_data = bpy.data.lights.new("RooftopNightFill", type="AREA")
-    fill_data.energy = 58
+    fill_data.energy = 42
     fill_data.size = 4.5
-    fill_data.color = (0.72, 0.84, 1.0)
+    fill_data.color = (0.66, 0.80, 1.0)
     fill_obj = bpy.data.objects.new("RooftopNightFill", fill_data)
     sc.collection.objects.link(fill_obj)
     fill_obj.location = (-0.2, -3.0, 2.8)
     fill_obj.rotation_euler = (0.85, 0.0, 0.0)
 
-    # WARM ORANGE CANDLELIGHT POINT LIGHT right over the dinner table (glows warmly in S01-S03!)
+    # STRONG WARM ORANGE CANDLELIGHT POINT LIGHTS near the dinner table (warm romantic glow in S01-S03!)
     candle_data = bpy.data.lights.new("CandlePointLight", type="POINT")
-    candle_data.energy = 135
-    candle_data.color = (1.0, 0.48, 0.12)
-    candle_data.shadow_soft_size = 0.18
+    candle_data.energy = 480
+    candle_data.color = (1.0, 0.44, 0.07)
+    candle_data.shadow_soft_size = 0.22
     candle_obj = bpy.data.objects.new("CandlePointLight", candle_data)
     sc.collection.objects.link(candle_obj)
-    candle_obj.location = (-1.15, 0.15, 1.38)
+    candle_obj.location = (-1.22, 0.12, 1.34)
+
+    # Warm candlelight bounce onto Hero in S01-S03 (fades slightly once chaos starts so night sky stays cool blue)
+    hero_glow_data = bpy.data.lights.new("CandleHeroBounce", type="POINT")
+    hero_glow_data.energy = 260
+    hero_glow_data.color = (1.0, 0.50, 0.12)
+    hero_glow_data.shadow_soft_size = 0.25
+    hero_glow_obj = bpy.data.objects.new("CandleHeroBounce", hero_glow_data)
+    sc.collection.objects.link(hero_glow_obj)
+    hero_glow_obj.location = (-0.58, -0.55, 1.36)
+    hero_glow_data.keyframe_insert(data_path="energy", frame=1)
+    hero_glow_data.keyframe_insert(data_path="energy", frame=sec(5.90))
+    hero_glow_data.energy = 85
+    hero_glow_data.keyframe_insert(data_path="energy", frame=sec(6.20))
 
 
 def build_camera():
@@ -1090,21 +1108,35 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     key_pose_loc_rot(props["vol_knob"], sec(7.45), rot=(0, 0, 0), interp="BEZIER")
     key_pose_loc_rot(props["vol_knob"], sec(8.85), rot=(0, 0, 2.65), interp="BEZIER")
 
-    # S06 (9.10 - 10.75s): "...loud fart noises!" — Compact green fart clouds + pink shockwave rings erupt from speaker!
-    hero.place(sec(9.10), (-0.45, -0.15, 0.0), rot_z=0.25)
+    # S06 (9.10 - 10.75s): "...loud fart noises!" — Brother pressing speaker button, Hero SHOCK, stink balls fade out in 8 frames!
+    hero.place(sec(9.10), (-0.38, -0.15, 0.0), rot_z=0.10)
     hero.gesture_cycle(sec(9.10), sec(10.70), "panic", "explain", head_yaw=0.0, period=8)
-    hero.add_idle_life(sec(9.10), sec(10.70), (-0.45, -0.15, 0.0), 0.25, period=8)
+    hero.add_idle_life(sec(9.10), sec(10.70), (-0.38, -0.15, 0.0), 0.10, period=8)
+    # Brother clearly visible pressing the glowing button on top of the speaker!
+    brother.place(sec(9.10), (0.42, 1.28, 0.0), rot_z=-0.52)
+    brother.pose(sec(9.10), "crank_dial", head_yaw=0.0)
+    brother.add_idle_life(sec(9.10), sec(10.70), (0.42, 1.28, 0.0), -0.52, period=10)
     gf.place(sec(9.10), (1.65, -0.25, 0.0), rot_z=-0.65)
     gf.pose(sec(9.12), "panic", head_yaw=0.0)
 
+    # Green stink balls: drift slightly UP and fade/shrink out cleanly within 8 frames (NEVER linger on screen!)
     for i, fc in enumerate(props["fart_clouds"]):
-        f_on = sec(9.10) + (i % 4) * 3
-        f_off = sec(12.35)
-        pop_visible(fc, f_on, frame_off=f_off, target_scale=(1.0, 1.0, 1.0))
-        ang = ((i / len(props["fart_clouds"])) - 0.35) * 0.95
-        dist = 1.15 + (i % 3) * 0.32
-        key_pose_loc_rot(fc, f_on, loc=(-0.05, 1.05, 0.58 + (i % 2) * 0.26), interp="BEZIER")
-        key_pose_loc_rot(fc, min(f_off - 2, f_on + 26), loc=(0.25 + math.sin(ang) * dist, 1.05 - math.cos(ang) * dist, 0.68 + (i % 3) * 0.18), interp="BEZIER")
+        f_on = sec(9.10) + (i % 2)
+        f_mid = f_on + 4
+        f_off = f_on + 8
+        set_hierarchy_hidden(fc, 1, True)
+        set_hierarchy_hidden(fc, f_on - 1, True)
+        set_hierarchy_hidden(fc, f_on, False)
+        set_hierarchy_hidden(fc, f_off, True)
+        ang = ((i / len(props["fart_clouds"])) - 0.30) * 0.85
+        dist = 0.65 + (i % 3) * 0.22
+        x0, y0, z0 = 0.05 + math.sin(ang) * 0.25, 0.95, 0.56 + (i % 2) * 0.22
+        x1, y1, z1 = 0.18 + math.sin(ang) * dist, 0.95 - math.cos(ang) * dist * 0.55, z0 + 0.36 + (i % 3) * 0.08
+        key_pose_loc_rot(fc, max(1, f_on - 1), loc=(x0, y0, z0), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        key_pose_loc_rot(fc, f_on, loc=(x0, y0, z0), scale=(0.95, 0.95, 0.95), interp="BEZIER")
+        key_pose_loc_rot(fc, f_mid, loc=((x0 + x1) * 0.5, (y0 + y1) * 0.5, (z0 + z1) * 0.5), scale=(1.05, 1.05, 1.05), interp="BEZIER")
+        key_pose_loc_rot(fc, f_off - 1, loc=(x1, y1, z1), scale=(0.08, 0.08, 0.08), interp="BEZIER")
+        key_pose_loc_rot(fc, f_off, loc=(x1, y1, z1), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
     for ri, sr in enumerate(props["shock_rings"]):
         f_on = sec(9.10) + ri * 6
@@ -1118,11 +1150,14 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     gf.gesture_cycle(sec(10.75), sec(12.40), "panic", "crossed", head_yaw=0.0, period=10)
     gf.add_idle_life(sec(10.75), sec(12.40), (1.65, -0.25, 0.0), -0.42, period=10)
 
-    # S08 (12.45 - 15.15s): "'I still sleep with a pink teddy bear!'" — Speech bubble pops over speaker against sunset sky!
+    # S08 (12.45 - 15.15s): "'I still sleep with a pink teddy bear!'" — Brother holds up the pink secret sign beside panicking Hero!
     pop_visible(props["voice_sign"], sec(12.45), frame_off=sec(15.15), target_scale=(1, 1, 1))
-    hero.place(sec(12.45), (-0.45, -0.15, 0.0), rot_z=0.15)
+    brother.place(sec(12.45), (0.48, 0.18, 0.0), rot_z=-0.22)
+    brother.pose(sec(12.45), "laugh_hold", head_yaw=0.0)
+    brother.add_idle_life(sec(12.45), sec(15.10), (0.48, 0.18, 0.0), -0.22, period=10)
+    hero.place(sec(12.45), (-0.52, -0.15, 0.0), rot_z=0.18)
     hero.gesture_cycle(sec(12.45), sec(15.10), "panic", "explain", head_yaw=0.0, period=8)
-    hero.add_idle_life(sec(12.45), sec(15.10), (-0.45, -0.15, 0.0), 0.15, period=8)
+    hero.add_idle_life(sec(12.45), sec(15.10), (-0.52, -0.15, 0.0), 0.18, period=8)
 
     # S09 (15.15 - 17.25s): "...and he shoved a giant teddy bear and a baby bottle into my hands!"
     brother.walk(sec(15.15), sec(15.95), (0.55, 0.95, 0.0), (0.28, -0.05, 0.0), rot_z=-1.05)
@@ -1133,18 +1168,17 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     pop_visible(props["teddy"], sec(15.45), target_scale=(1, 1, 1))
     pop_visible(props["bottle"], sec(15.45), target_scale=(1, 1, 1))
 
-    # S10 (17.25 - 20.35s): "My girlfriend just stared in pure cringe..."
-    gf.place(sec(17.25), (1.55, -0.25, 0.0), rot_z=-0.55)
-    gf.gesture_cycle(sec(17.25), sec(20.30), "crossed", "idle", head_yaw=0.0, period=14)
-    gf.add_idle_life(sec(17.25), sec(20.30), (1.55, -0.25, 0.0), -0.55, base_lean=-0.06, period=12)
+    # S10 (17.25 - 20.35s): "My girlfriend just stared in pure cringe..." — Stronger disgust + recoil from low angle!
+    gf.place(sec(17.25), (1.55, -0.25, 0.0), rot_z=-0.28)
+    gf.gesture_cycle(sec(17.25), sec(20.30), "crossed", "panic", head_yaw=0.10, period=14)
+    gf.add_idle_life(sec(17.25), sec(20.30), (1.55, -0.25, 0.0), -0.28, base_lean=-0.10, period=12)
 
-    # S11 (20.35 - 22.35s): "...and slowly backed out the door."
+    # S11 (20.35 - 22.35s): "...and slowly backed out the door." — GF walks away out open rooftop door (BACK to camera!)
     key_pose_loc_rot(world_objs["door_pivot"], sec(20.35), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(22.25), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(22.55), rot=(0, 0, 0), interp="BEZIER")
-    gf.walk(sec(20.35), sec(22.20), (1.55, -0.25, 0.0), (3.30, -0.25, 0.0), rot_z=-0.95, keep_arms=True)
-    gf.pose(sec(20.38), "crossed", head_yaw=0.0)
-    gf.place(sec(22.30), (6.5, -0.25, 0.0), rot_z=-0.95)
+    gf.walk(sec(20.35), sec(22.20), (1.75, -0.25, 0.0), (3.45, -0.25, 0.0), rot_z=2.15, keep_arms=False)
+    gf.place(sec(22.30), (6.5, -0.25, 0.0), rot_z=2.15)
 
     # S12 (22.35 - 24.10s): Mortified Hero left alone on sunset rooftop holding pink teddy bear & baby bottle + sweat drop!
     hero.place(sec(22.35), (-0.35, -0.15, 0.0), rot_z=0.10, lean_x=0.06)
@@ -1202,9 +1236,9 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         (sec(0.0), "smile"),
         (sec(5.95), "smile"),
         (sec(9.10), "shocked"),
-        (sec(10.75), "disgust"),
-        (sec(17.25), "disgust"),
-        (sec(20.35), "disgust"),
+        (sec(10.75), "shocked"),
+        (sec(17.25), "angry"),
+        (sec(20.35), "angry"),
     ])
 
     # ---------- 14 DYNAMIC XENOST CAMERA SHOTS (ROOFTOP SKYLINE + SCHOOL HALLWAY CUT) ----------
@@ -1220,21 +1254,21 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         # S05: Brother's evil grin cranking speaker dial to MAX!
         (7.45,  9.10,  (0.22, -2.85, 1.44),  (0.22, -2.55, 1.44),  (0.22, 1.25, 1.20),   (0.22, 1.25, 1.22),   36, 39,  0.0, None, 0.0),
         # S06: FART BLAST! Dutch tilt + 4-frame shake as green fart clouds & shockwaves erupt!
-        (9.10,  10.75, (0.15, -4.15, 1.46),  (0.15, -3.80, 1.44),  (0.15, 0.35, 1.08),   (0.15, 0.35, 1.08),   35, 38, -8.5, 9.15, 0.14),
+        (9.10,  10.75, (-0.32, -4.75, 1.48), (-0.32, -4.40, 1.46), (-0.30, 0.40, 1.08),  (-0.30, 0.40, 1.08),  27, 29, -7.5, 9.15, 0.12),
         # S07: Tight reaction close-up on GF's shocked/disgusted face (Dutch tilt 7.5 deg)
         (10.75, 12.45, (1.65, -2.45, 1.42),  (1.65, -2.15, 1.42),  (1.65, -0.25, 1.24),  (1.65, -0.25, 1.26),  39, 43,  7.5, None, 0.0),
         # S08: Speaker speech bubble '"I STILL SLEEP WITH A PINK TEDDY BEAR!"' + panicking Hero (+ 4-frame shake)
-        (12.45, 15.15, (-0.30, -3.75, 1.48), (-0.30, -3.45, 1.48), (-0.30, 0.45, 1.22),  (-0.30, 0.45, 1.22),  36, 39,  0.0, 12.55, 0.11),
+        (12.45, 15.15, (-0.02, -3.95, 1.42), (-0.02, -3.65, 1.42), (-0.02, 0.05, 1.12),  (-0.02, 0.05, 1.12),  33, 36,  0.0, 12.55, 0.10),
         # S09: Snappy punch-in — Brother shoves giant pink teddy bear & baby bottle into Hero's hands!
         (15.15, 17.25, (-0.52, -2.55, 1.24), (-0.52, -2.25, 1.24), (-0.52, -0.15, 1.04), (-0.52, -0.15, 1.04), 42, 46, -5.0, None, 0.0),
         # S10: Tight reaction close-up on GF staring in pure cringe (Dutch tilt 8.0 deg)
-        (17.25, 20.35, (1.55, -2.45, 1.42),  (1.55, -2.15, 1.42),  (1.55, -0.25, 1.22),  (1.55, -0.25, 1.24),  39, 42,  8.0, None, 0.0),
+        (17.25, 20.35, (1.35, -2.10, 0.84),  (1.35, -1.85, 0.84),  (1.55, -0.25, 1.36),  (1.55, -0.25, 1.38),  43, 47, -6.5, None, 0.0),
         # S11: Medium-wide tracking GF slowly backing out the rooftop door!
-        (20.35, 22.35, (2.15, -3.85, 1.44),  (2.45, -3.55, 1.44),  (2.05, -0.25, 1.08),  (2.55, -0.25, 1.08),  36, 38,  0.0, None, 0.0),
+        (20.35, 22.35, (1.45, -3.35, 1.46),  (1.75, -3.15, 1.46),  (2.45, -0.25, 1.10),  (2.85, -0.25, 1.10),  35, 38,  0.0, None, 0.0),
         # S12: Mortified Hero alone on sunset rooftop holding teddy bear & baby bottle + temple sweat drop
         (22.35, 24.10, (-0.35, -2.20, 1.22), (-0.35, -1.92, 1.22), (-0.35, -0.15, 1.04), (-0.35, -0.15, 1.06), 44, 48,  0.0, None, 0.0),
         # S13: CUT TO SCHOOL HALLWAY (X = 30.0)! Blue lockers + laughing Brother with SCHOOL CHAT sign + Hero!
-        (24.10, 27.15, (SCHOOL_X + 0.10, -4.25, 1.45), (SCHOOL_X + 0.10, -3.95, 1.45), (SCHOOL_X + 0.05, 0.25, 1.38),  (SCHOOL_X + 0.05, 0.25, 1.38),  30, 33, -5.0, None, 0.0),
+        (24.10, 27.15, (SCHOOL_X + 0.18, -4.45, 1.45), (SCHOOL_X + 0.18, -4.15, 1.45), (SCHOOL_X + 0.12, 0.25, 1.36),  (SCHOOL_X + 0.12, 0.25, 1.36),  29, 32, -5.0, None, 0.0),
         # S14: SCHOOL HALLWAY CTA close-up — Hero shrugging in front of blue lockers with pink teddy bear & baby bottle!
         (27.15, 28.84, (SCHOOL_X - 0.35, -2.85, 1.32), (SCHOOL_X - 0.35, -2.55, 1.32), (SCHOOL_X - 0.25, 0.15, 1.42),  (SCHOOL_X - 0.25, 0.15, 1.44),  35, 38,  0.0, None, 0.0),
     ]
