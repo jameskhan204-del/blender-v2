@@ -406,9 +406,11 @@ class ActorRig:
             "hold_both":  {"l_arm": (-1.35, 0.14, 0.0),  "r_arm": (-1.35, -0.14, 0.0), "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head_z": 0.0},
             "flex":       {"l_arm": (-2.30, -0.25, 0.0), "r_arm": (-2.30, 0.25, 0.0),  "l_leg": (0, -0.04, 0), "r_leg": (0, 0.04, 0),  "head_z": 0.0},
             "scrub":      {"l_arm": (-1.15, 0.12, 0.0),  "r_arm": (-1.30, -0.10, 0.0), "l_leg": (0.08, 0, 0),  "r_leg": (-0.08, 0, 0), "head_z": 0.0},
-            "panic":      {"l_arm": (-2.60, -0.22, 0.0), "r_arm": (-2.60, 0.22, 0.0),  "l_leg": (0.10, 0, 0),  "r_leg": (-0.10, 0, 0), "head_z": 0.0},
-            "explain":    {"l_arm": (-1.05, -0.32, 0.0), "r_arm": (-1.05, 0.32, 0.0),  "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head_z": 0.10},
-            "crossed":    {"l_arm": (-0.85, 0.38, 0.0),  "r_arm": (-0.85, -0.38, 0.0), "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head_z": 0.0},
+            "panic":        {"l_arm": (-2.15, -0.58, 0.0), "r_arm": (-2.15, 0.58, 0.0),  "l_leg": (0.08, 0, 0),  "r_leg": (-0.08, 0, 0), "head_z": 0.0},
+            "panic_hold_r": {"l_arm": (-2.15, -0.58, 0.0), "r_arm": (-1.28, 0.18, 0.0),  "l_leg": (0.06, 0, 0),  "r_leg": (-0.06, 0, 0), "head_z": 0.0},
+            "shrug":        {"l_arm": (-0.55, -0.68, 0.0), "r_arm": (-0.55, 0.68, 0.0),  "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head_z": 0.0},
+            "explain":      {"l_arm": (-1.05, -0.32, 0.0), "r_arm": (-1.05, 0.32, 0.0),  "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head_z": 0.10},
+            "crossed":      {"l_arm": (-0.85, 0.38, 0.0),  "r_arm": (-0.85, -0.38, 0.0), "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head_z": 0.0},
         }
         p = presets.get(style, presets["idle"])
         for k in ("l_arm", "r_arm", "l_leg", "r_leg"):
@@ -431,15 +433,16 @@ class ActorRig:
                     f += step
                 key_pose_loc_rot(hp, talk_end, rot=(0.0, 0.0, hz), interp="BEZIER")
 
-    def walk(self, f0, f1, p0, p1, rot_z):
+    def walk(self, f0, f1, p0, p1, rot_z, step_up_y=None, step_up_z=0.12):
         steps = max(2, (f1 - f0) // 6)
         for i in range(steps + 1):
             t = i / steps
             f = int(round(f0 + t * (f1 - f0)))
             x = p0[0] + (p1[0] - p0[0]) * t
             y = p0[1] + (p1[1] - p0[1]) * t
+            base_z = step_up_z if (step_up_y is not None and y >= step_up_y) else 0.0
             bob = (abs(math.sin(i * math.pi * 0.5)) * 0.025) if (0 < i < steps) else 0.0
-            self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.04, interp="LINEAR")
+            self.place(f, (x, y, base_z + bob), rot_z=rot_z, lean_x=0.04, interp="LINEAR")
             sw = 0.48 * (1 if i % 2 == 0 else -1) if i < steps else 0.0
             for k, sign in (("l_leg", 1), ("r_leg", -1), ("l_arm", -0.65), ("r_arm", 0.65)):
                 pv = self.pivots.get(k)
@@ -665,7 +668,7 @@ def build_props(hero, brother, car):
     bpy.context.scene.collection.objects.link(brush)
     brush.parent = brother.hand_sockets["r_arm"]
     brush.location = (0.0, -0.04, -0.02)
-    brush.rotation_euler = (-0.15, 0.0, 0.0)
+    brush.rotation_euler = (-0.38, 0.0, 0.0)
     add_cyl("BrushHandle", (0, -0.24, 0), 0.042, 0.54, m_silver_bright, rot=(math.pi / 2, 0, 0), parent=brush)
     add_box("BrushHead", (0, -0.56, 0), (0.38, 0.24, 0.10), m_silver_bright, parent=brush)
     add_box("BrushBristles", (0, -0.56, -0.09), (0.36, 0.22, 0.11), m_steel_bristle, parent=brush)
@@ -681,15 +684,15 @@ def build_props(hero, brother, car):
     spray_hero = bpy.data.objects.new("SprayCanHero", None)
     bpy.context.scene.collection.objects.link(spray_hero)
     spray_hero.parent = hero.hand_sockets["r_arm"]
-    spray_hero.location = (0.0, -0.06, 0.02)
-    add_cyl("SprayBodyH", (0, 0, 0), 0.075, 0.28, m_pink, parent=spray_hero)
-    add_cyl("SprayNozzleH", (0, 0, 0.17), 0.035, 0.06, m_silver, parent=spray_hero)
+    spray_hero.location = (0.0, -0.10, 0.04)
+    add_cyl("SprayBodyH", (0, 0, 0), 0.095, 0.34, m_pink, parent=spray_hero)
+    add_cyl("SprayNozzleH", (0, 0, 0.20), 0.042, 0.07, m_silver, parent=spray_hero)
 
     # 4. Toilet Plunger stuck vertically on right-center of hood (reachable by Brother's hands in S06!)
     plunger = bpy.data.objects.new("HoodPlunger", None)
     bpy.context.scene.collection.objects.link(plunger)
     plunger.parent = car["body_holder"]
-    plunger.location = (0.28, -0.98, 0.88)
+    plunger.location = (0.40, -0.98, 0.88)
     add_sphere("PlungerCup", (0, 0, 0.08), 0.18, m_plunger_red, scale=(1.0, 1.0, 0.75), parent=plunger)
     add_cyl("PlungerStick", (0, 0, 0.40), 0.032, 0.66, m_wood, parent=plunger)
 
@@ -830,27 +833,27 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     key_pose_loc_rot(world_objs["door_pivot"], sec(4.75), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(5.65), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(5.85), rot=(0, 0, 0), interp="BEZIER")
-    hero.walk(sec(4.45), sec(5.65), (1.68, 1.35, 0.0), (1.68, 3.85, 0.0), rot_z=math.pi)
-    hero.place(sec(5.78), (1.68, 5.10, 0.0), rot_z=math.pi)
+    hero.walk(sec(4.45), sec(5.65), (1.68, 1.35, 0.0), (1.68, 3.85, 0.0), rot_z=math.pi, step_up_y=2.85, step_up_z=0.13)
+    hero.place(sec(5.78), (1.68, 5.10, 0.13), rot_z=math.pi)
     brother.place(sec(4.45), (-2.65, 0.45, 0.0), rot_z=-0.55)
     brother.pose(sec(4.50), "idle")
 
-    # 3. S04 (5.80 - 10.25s): Yellow sponge flies into the air + Brother's right arm rotated up 90 deg scrubbing back-and-forth across hood with large silver wire brush!
-    brother.place(sec(5.80), (0.25, -0.15, 0.0), rot_z=-1.65)  # Facing straight onto car hood
+    # 3. S04 (5.80 - 10.25s): Yellow sponge flies off to the LEFT + Brother's right arm & wire brush lowered directly onto car hood surface!
+    brother.place(sec(5.80), (0.08, -0.18, 0.0), rot_z=-1.65)  # Close beside hood facing straight onto it
     brother.pose(sec(5.85), "hold_r")
 
-    # Yellow sponge tossed high into the air (clearly flying in mid-air through preview frame 240 = 7.97s!)
-    pop_visible(props["tossed_sponge"], sec(5.90), frame_off=sec(9.10), target_scale=(1, 1, 1))
-    key_pose_loc_rot(props["tossed_sponge"], sec(5.95), loc=(0.35, -0.10, 1.25), rot=(0.0, 0.0, 0.0), interp="BEZIER")
-    key_pose_loc_rot(props["tossed_sponge"], sec(7.30), loc=(0.95, -0.35, 2.55), rot=(1.8, 2.2, 1.4), interp="BEZIER")
-    key_pose_loc_rot(props["tossed_sponge"], sec(8.05), loc=(1.45, -0.50, 2.15), rot=(3.2, 3.8, 2.5), interp="BEZIER")
-    key_pose_loc_rot(props["tossed_sponge"], sec(9.05), loc=(2.10, -0.70, 0.12), rot=(5.0, 5.4, 3.8), interp="BEZIER")
+    # Yellow sponge tossed high and flying off to the LEFT (clearly visible above left side of car at preview frame 240 = 7.97s!)
+    pop_visible(props["tossed_sponge"], sec(5.90), frame_off=sec(9.20), target_scale=(1, 1, 1))
+    key_pose_loc_rot(props["tossed_sponge"], sec(5.95), loc=(0.15, -0.15, 1.25), rot=(0.0, 0.0, 0.0), interp="BEZIER")
+    key_pose_loc_rot(props["tossed_sponge"], sec(7.10), loc=(-0.70, -0.35, 2.35), rot=(1.6, 2.0, 1.2), interp="BEZIER")
+    key_pose_loc_rot(props["tossed_sponge"], sec(8.00), loc=(-1.40, -0.45, 2.00), rot=(3.0, 3.6, 2.4), interp="BEZIER")
+    key_pose_loc_rot(props["tossed_sponge"], sec(9.15), loc=(-2.45, -0.60, 0.12), rot=(5.0, 5.4, 3.8), interp="BEZIER")
 
-    # Large silver wire brush scrubbing vigorously back-and-forth with right arm raised 90 deg (-1.57 rad)!
+    # Large silver wire brush lowered directly onto the car hood surface (r_arm X = -0.86 rad) scrubbing back-and-forth!
     pop_visible(props["brush"], sec(6.40), frame_off=sec(10.25), target_scale=(1, 1, 1))
     for idx, f in enumerate(range(sec(6.45), sec(10.15), 5)):
-        yaw_scrub = 0.42 if (idx % 2 == 0) else -0.42
-        key_pose_loc_rot(brother.pivots["r_arm"], f, rot=(-1.57, yaw_scrub, 0.0), interp="BEZIER")
+        yaw_scrub = 0.28 if (idx % 2 == 0) else -0.28
+        key_pose_loc_rot(brother.pivots["r_arm"], f, rot=(-0.86, yaw_scrub, 0.0), interp="BEZIER")
     for i, sp in enumerate(props["sparks"]):
         f_sp = sec(6.70) + (i % 5) * 8
         pop_visible(sp, f_sp, frame_off=sec(10.20), target_scale=(1, 1, 1))
@@ -884,19 +887,16 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     key_pose_loc_rot(car["shell_pink"], sec(11.09), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
     key_pose_loc_rot(car["shell_pink"], sec(11.10), scale=(1, 1, 1), interp="CONSTANT")
 
-    # 5. S06 (12.80 - 15.05s): Brother's hands attached directly to top of plunger handle on hood, leaning backward pulling!
-    # Plunger base is at world (-1.123, 0.033, 0.88), top of handle at z = 1.60.
-    # Brother stands beside right fender at (-0.36, -0.25, 0.0) facing plunger (rot_z = -1.92), leaning BACKWARD (lean_x = -0.25)!
-    brother.place(sec(12.80), (-0.36, -0.25, 0.0), rot_z=-1.92, lean_x=-0.25)
+    # 5. S06 (12.80 - 15.05s): Brother right against hood gripping the wooden plunger handle directly with both hands!
+    # Plunger at car local (0.40, -0.98, 0.88) -> world (-1.01, -0.01, 0.88); Brother at (-0.48, -0.20, 0.0) (0.56m away!)
+    brother.place(sec(12.80), (-0.48, -0.20, 0.0), rot_z=-1.92, lean_x=-0.14)
     brother.pose(sec(12.85), "hold_both")
-    # Reach both arms straight onto the plunger handle top!
-    key_pose_loc_rot(brother.pivots["l_arm"], sec(12.86), rot=(-1.35, 0.22, 0.0), interp="BEZIER")
-    key_pose_loc_rot(brother.pivots["r_arm"], sec(12.86), rot=(-1.35, -0.22, 0.0), interp="BEZIER")
+    key_pose_loc_rot(brother.pivots["l_arm"], sec(12.86), rot=(-1.48, 0.18, 0.0), interp="BEZIER")
+    key_pose_loc_rot(brother.pivots["r_arm"], sec(12.86), rot=(-1.48, -0.18, 0.0), interp="BEZIER")
     pop_visible(props["plunger"], sec(12.85), target_scale=(1, 1, 1))
-    # Tug-pull lean cycle + plunger wobble!
     for idx, f in enumerate(range(sec(12.90), sec(15.00), 6)):
-        lean = -0.32 if (idx % 2 == 0) else -0.18
-        brother.place(f, (-0.36, -0.25, 0.0), rot_z=-1.92, lean_x=lean, interp="BEZIER")
+        lean = -0.18 if (idx % 2 == 0) else -0.08
+        brother.place(f, (-0.48, -0.20, 0.0), rot_z=-1.92, lean_x=lean, interp="BEZIER")
         wob = 0.14 if (idx % 2 == 0) else -0.10
         key_pose_loc_rot(props["plunger"], f, rot=(0.0, wob, 0.0), interp="BEZIER")
     key_pose_loc_rot(props["plunger"], sec(15.05), rot=(0.04, 0.0, 0.0), interp="CONSTANT")
@@ -941,21 +941,21 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     hero.place(sec(18.15), (0.90, -1.55, 0.0), rot_z=0.35)
     brother.place(sec(18.15), (-0.05, -1.75, 0.0), rot_z=0.45)
 
-    # 7. S10 (19.45 - 21.85s): Brother shoves spray paint into Hero's hands while GF glares from right!
+    # 7. S10 (19.45 - 21.85s): Brother shoves spray paint into Hero's right hand while GF faces clearly forward from right!
     brother.place(sec(19.45), (-0.05, -1.75, 0.0), rot_z=0.65)
-    hero.place(sec(19.45), (0.95, -1.55, 0.0), rot_z=-0.15)
-    gf.place(sec(19.45), (2.05, -1.75, 0.0), rot_z=-0.55)
+    hero.place(sec(19.45), (0.95, -1.55, 0.0), rot_z=-0.10)
+    gf.place(sec(19.45), (2.05, -1.75, 0.0), rot_z=-0.15)
     hero.pose(sec(19.50), "hold_r")
     brother.pose(sec(19.50), "point", talk_end=sec(21.80))
     gf.pose(sec(19.50), "crossed")
     pop_visible(props["spray_hero"], sec(19.65), frame_off=sec(23.40), target_scale=(1, 1, 1))
 
-    # 7. S11 (21.85 - 23.35s): MEDIUM SHOT — Brother pointing at Narrator while GF & ruined pink car are visible in background!
-    brother.place(sec(21.85), (-0.15, -2.25, 0.0), rot_z=0.65)  # Pointing right at Hero!
-    hero.place(sec(21.85), (0.95, -1.45, 0.0), rot_z=-0.20)
-    gf.place(sec(21.85), (1.95, -1.15, 0.0), rot_z=-0.55)
+    # 7. S11 (21.85 - 23.35s): MEDIUM SHOT — Brother pointing at Narrator (holding pink spray can + left arm raised wide in shock) with GF facing forward & ruined pink car behind!
+    brother.place(sec(21.85), (-0.15, -2.25, 0.0), rot_z=0.65)
+    hero.place(sec(21.85), (0.95, -1.45, 0.0), rot_z=-0.12)
+    gf.place(sec(21.85), (1.95, -1.15, 0.0), rot_z=-0.12)
     brother.pose(sec(21.90), "point", talk_end=sec(23.30))
-    hero.pose(sec(21.90), "panic")
+    hero.pose(sec(21.90), "panic_hold_r")
     gf.pose(sec(21.90), "crossed")
 
     # 8. S12 (23.35 - 25.05s): "GROUNDED: 1 MONTH!" sign on Hero's RIGHT side (never blocks his body or face!) + SAD expression!
@@ -969,7 +969,7 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     hero.place(sec(25.05), (0.55, -0.55, 0.0), rot_z=-0.20)
     hero.pose(sec(25.10), "explain", talk_end=sec(26.10))
     hero.place(sec(26.15), (0.55, -0.55, 0.0), rot_z=0.0)
-    hero.pose(sec(26.20), "explain", talk_end=sec(27.15))
+    hero.pose(sec(26.20), "shrug", talk_end=sec(27.15))
 
     # ---------- NON-STOP XENOST FACE SWAPS ----------
     hero.set_faces([
@@ -997,7 +997,7 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     gf.set_faces([
         (sec(0.0), "smile"),
         (sec(18.15), "surprised"),
-        (sec(19.40), "shocked"),
+        (sec(19.40), "angry"),
         (sec(21.85), "angry"),
     ])
 
@@ -1017,7 +1017,7 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
         (21.85, 23.35, (0.35, -5.65, 1.48), (0.40, -5.20, 1.45), (0.45, -1.25, 1.08), (0.50, -1.25, 1.08), 25, 28, 0.02),  # S11 MEDIUM SHOT: Bro pointing at Hero, GF + pink car behind
         (23.35, 25.05, (1.85, -4.15, 1.38), (1.85, -3.75, 1.38), (1.85, -0.35, 1.05), (1.85, -0.35, 1.05), 26, 29, 0.0),   # S12 MEDIUM: Sad Hero + GROUNDED sign on his right
         (25.05, 26.15, (-0.15, -4.75, 1.45),(-0.15, -4.40, 1.42),(-0.20, 0.25, 0.92), (-0.20, 0.25, 0.92), 25, 27, 0.0),   # S13 MEDIUM SHOT: Hero beside broken pink car
-        (26.15, 27.27, (-0.15, -4.40, 1.42),(-0.10, -4.05, 1.42),(-0.15, 0.15, 0.95), (-0.10, 0.15, 0.95), 27, 29, 0.0),   # S14 MEDIUM SHOT: Hero beside broken pink car (CTA)
+        (26.15, 27.27, (0.20, -3.35, 1.40), (0.26, -3.05, 1.40), (0.25, -0.35, 1.05), (0.28, -0.35, 1.05), 31, 34, 0.0),   # S14 CLOSER MEDIUM SHOT: Hero shrugging beside broken pink car (CTA)
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, shake in shots:
