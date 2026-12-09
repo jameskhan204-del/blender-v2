@@ -10,28 +10,26 @@ def ass_time(t):
         cs = 99
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
-# Anchored directly to ep5_audio.mp3 (28.84s) silencedetect beats
+# Anchored directly to ep6_audio.mp3 (25.31s) exact silencedetect beats
 SEGMENTS = [
-    (0.02,  0.95, "I wore a tuxedo,"),
-    (1.15,  3.35, "set up a fancy candlelit dinner for my girlfriend,"),
-    (3.56,  4.30, "and told my brother,"),
-    (4.58,  5.90, "Bro, when she walks in,"),
-    (6.08,  7.40, "play my romantic love song on the speaker!"),
-    (7.45,  9.05, "The second she arrived, he cranked the volume to max and blasted"),
-    (9.15,  10.70, "loud fart noises!"),
-    (10.85, 12.40, "Then a recording yelled,"),
-    (12.50, 15.10, "I still sleep with a pink teddy bear!"),
-    (15.20, 17.15, "and he shoved a giant teddy bear and a baby bottle into my hands!"),
-    (17.42, 20.22, "My girlfriend just stared in pure cringe"),
-    (20.60, 23.85, "and slowly backed out the door."),
-    (24.26, 25.56, "Now the whole school calls me"),
-    (26.06, 26.96, "Teddy bear boy."),
-    (27.33, 28.45, "Comment what you'd do!"),
+    (0.02,  0.94, "I took my girlfriend"),
+    (1.08,  2.78, "to the fancy shopping mall for our anniversary,"),
+    (3.04,  5.52, "and my brother begged to plan a romantic surprise."),
+    (6.02,  6.42, "Suddenly,"),
+    (6.62,  9.78, "he jumped on the food court table with a giant megaphone and screamed,"),
+    (10.22, 10.76, "Everyone,"),
+    (11.04, 12.88, "my bro still needs a nightlight!"),
+    (13.30, 16.62, "Then he pulled out a giant diaper and a sparkly pink pacifier,"),
+    (16.80, 17.12, "yelling,"),
+    (17.30, 18.42, "Who's a big baby?!"),
+    (18.86, 20.78, "The whole mall started laughing and recording!"),
+    (21.10, 23.68, "My girlfriend dropped her milkshake and sprinted out the exit."),
+    (24.10, 25.10, "Comment what you'd do!"),
 ]
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--duration", type=float, default=28.84)
+    p.add_argument("--duration", type=float, default=25.31)
     p.add_argument("--text", type=str, default="")
     p.add_argument("--width", type=int, default=720)
     p.add_argument("--out", type=str, required=True)
@@ -54,10 +52,10 @@ Style: Accent,DejaVu Sans,88,&H001FDCFF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     hot_words = {
-        "TUXEDO", "FANCY", "CANDLELIT", "DINNER", "ROMANTIC", "LOVE", "SONG",
-        "SPEAKER", "MAX", "BLASTED", "LOUD", "FART", "NOISES", "PINK",
-        "TEDDY", "BEAR", "GIANT", "BABY", "BOTTLE", "PURE", "CRINGE",
-        "BACKED", "SCHOOL", "BOY"
+        "FANCY", "SHOPPING", "MALL", "ANNIVERSARY", "ROMANTIC", "SURPRISE",
+        "JUMPED", "TABLE", "GIANT", "MEGAPHONE", "SCREAMED", "EVERYONE",
+        "NIGHTLIGHT", "DIAPER", "SPARKLY", "PINK", "PACIFIER", "BIG", "BABY",
+        "LAUGHING", "RECORDING", "DROPPED", "MILKSHAKE", "SPRINTED", "EXIT"
     }
     lines = [header]
     for s0, s1, seg_text in SEGMENTS:

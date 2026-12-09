@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Preview 14 shots or render the full episode'
+        description: 'Preview 11 shots or render the full episode'
         type: choice
         options: [preview, full]
         default: preview
@@ -36,7 +36,7 @@ jobs:
           from pathlib import Path
           cfg=json.loads(Path('config.json').read_text())
           audio=cfg['audio_path']
-          if audio != 'audio/ep5_audio.mp3': raise ValueError('Expected Episode 5 audio')
+          if audio != 'audio/ep6_audio.mp3': raise ValueError('Expected Episode 6 audio')
           if not Path(audio).is_file(): raise FileNotFoundError(audio)
           duration=subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',audio],text=True).strip()
           seconds=decimal.Decimal(duration)
@@ -47,7 +47,7 @@ jobs:
           if mode == 'preview':
               output=subprocess.check_output(['python3','shot_plan.py',str(total)],text=True)
               positions=[int(line) for line in output.splitlines()]
-              if positions != [24,76,142,202,248,278,348,415,488,565,642,698,770,840]: raise ValueError('Expected the 14 Episode 5 preview frames')
+              if positions != [46,136,214,278,312,452,536,600,648,697,740]: raise ValueError('Expected the 11 Episode 6 preview frames')
               pieces=[]
               for i in range(8):
                   frames=positions[i::8]
@@ -116,7 +116,7 @@ jobs:
         run: |
           if [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core; fi
           python3 -m pip install pillow
-      - name: Build 14-shot 4x4 contact sheet
+      - name: Build 11-shot 4x4 contact sheet
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |
@@ -144,13 +144,13 @@ jobs:
               draw.rounded_rectangle((10,10,10+w+24,10+ht+20),radius=12,fill='#17191f')
               draw.text((22,18-bounds[1]),shot_id,font=font,fill='white')
               sheet.paste(tile,((index%4)*tile_w,(index//4)*tile_h))
-          sheet.save('ep5_preview_sheet.png',optimize=True)
+          sheet.save('ep6_preview_sheet.png',optimize=True)
           print('Built complete 1440x2560 sheet with',len(shots),'tiles')
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: preview_sheet
-          path: ep5_preview_sheet.png
+          path: ep6_preview_sheet.png
           if-no-files-found: error
           retention-days: 7
   full:
@@ -213,10 +213,10 @@ jobs:
           OUT_H=1280
           AUDIO=$(python3 -c "import json; print(json.load(open('config.json'))['audio_path'])")
           test "$FPS" -eq 30 && test "$OUT_W" -eq 720 && test "$OUT_H" -eq 1280 && test -f "$AUDIO"
-          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_05.mp4
+          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_06.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: episode_05.mp4
-          path: episode_05.mp4
+          name: episode_06.mp4
+          path: episode_06.mp4
           if-no-files-found: error
           retention-days: 7
