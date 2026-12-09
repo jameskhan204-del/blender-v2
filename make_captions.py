@@ -10,36 +10,30 @@ def ass_time(t):
         cs = 99
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
-# Anchored to the real ep2_audio.mp3 timings so captions never drift
+# Anchored directly to ep3_audio.mp3 (27.22s) silencedetect beats
 SEGMENTS = [
-    (0.05,  2.65, "My girlfriend left me and my brother alone for 10 minutes."),
-    (2.65,  4.35, "She hung a giant sign in the kitchen."),
-    (4.35,  5.55, "Rule one: no cooking."),
-    (5.55,  7.75, "Rule two: do not touch the toaster."),
-    (7.75,  9.55, "The second she walked out,"),
-    (9.55, 11.45, "my brother put on a chef hat."),
-    (11.45, 14.25, "He said, Bro, I'm making gourmet toast."),
-    (14.25, 17.55, "He shoved an entire loaf of bread inside."),
-    (17.55, 19.95, "The toaster started shaking like a rocket."),
-    (19.95, 20.65, "BOOM!"),
-    (20.65, 23.45, "Five burnt slices blasted straight through the ceiling."),
-    (23.45, 25.35, "Then he tried making pizza."),
-    (25.35, 28.05, "He turned the oven up to 9,000 degrees."),
-    (28.05, 31.15, "Smoke filled the room, the fire alarm started screaming,"),
-    (31.15, 34.45, "and 50 burnt black pizzas exploded out onto the floor."),
-    (34.45, 37.25, "I yelled, Bro, the kitchen looks like a volcano!"),
-    (37.25, 39.15, "He didn't even blink."),
-    (39.15, 40.75, "Just then, the front door opened."),
-    (40.75, 44.25, "My girlfriend walked in and stared at the mountain of burnt pizzas."),
-    (44.25, 46.15, "Before I could say a word,"),
-    (46.15, 49.45, "my brother held up a giant sign: HERO DID IT!"),
-    (50.85, 53.55, "Now I have to wash dishes for a year."),
-    (53.65, 56.65, "Comment what you'd do if your brother did this."),
+    (0.02,  1.75, "I bought a shiny red sports car for my date"),
+    (1.90,  2.60, "and told my brother,"),
+    (2.75,  4.20, "Bro, give it a quick wash."),
+    (4.70,  5.72, "The second I went inside,"),
+    (5.86,  6.76, "he tossed the sponge,"),
+    (6.92,  8.28, "grabbed a giant steel brush,"),
+    (8.42,  9.86, "and scraped the paint right off!"),
+    (10.68, 12.75, "Then he sprayed the whole car neon pink"),
+    (12.75, 15.05, "and got a toilet plunger stuck on the hood!"),
+    (15.05, 16.40, "When I walked out,"),
+    (16.40, 18.15, "all four wheels fell off."),
+    (18.15, 19.45, "My girlfriend showed up,"),
+    (19.45, 21.85, "and my brother shoved the spray paint into my hands yelling,"),
+    (21.85, 23.35, "He ruined your date!"),
+    (23.35, 25.05, "Now I'm grounded for a month,"),
+    (25.05, 26.15, "and my car is bright pink."),
+    (26.15, 27.18, "Comment what you'd do!"),
 ]
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--duration", type=float, default=56.84)
+    p.add_argument("--duration", type=float, default=27.22)
     p.add_argument("--text", type=str, default="")
     p.add_argument("--width", type=int, default=720)
     p.add_argument("--out", type=str, required=True)
@@ -55,15 +49,16 @@ ScaledBorderAndShadow: yes
 
 [V4+ Styles]
 Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding
-Style: Default,DejaVu Sans,78,&H00FFFFFF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,7,3,8,40,40,150,1
-Style: Accent,DejaVu Sans,90,&H0000E5FF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,8,3,8,40,40,145,1
+Style: Default,DejaVu Sans,78,&H00FFFFFF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,7,3,8,40,40,145,1
+Style: Accent,DejaVu Sans,90,&H0000E5FF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,0,100,100,0,0,1,8,3,8,40,40,140,1
 
 [Events]
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     hot_words = {
-        "BOOM", "NO", "TOASTER", "CHEF", "GOURMET", "ROCKET", "CEILING",
-        "9000", "50", "VOLCANO", "HERO", "DID", "IT", "YEAR", "BURNT"
+        "RED", "SPORTS", "CAR", "WASH", "SPONGE", "STEEL", "BRUSH",
+        "SCRAPED", "PAINT", "NEON", "PINK", "PLUNGER", "STUCK",
+        "FOUR", "WHEELS", "FELL", "RUINED", "DATE", "GROUNDED", "MONTH"
     }
     lines = [header]
     for s0, s1, seg_text in SEGMENTS:

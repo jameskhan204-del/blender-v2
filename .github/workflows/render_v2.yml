@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Preview 20 shots or render the full episode'
+        description: 'Preview 14 shots or render the full episode'
         type: choice
         options: [preview, full]
         default: preview
@@ -46,7 +46,7 @@ jobs:
           if mode == 'preview':
               output=subprocess.check_output(['python3','shot_plan.py',str(total)],text=True)
               positions=[int(line) for line in output.splitlines()]
-              if len(positions)!=20 or len(set(positions))!=20: raise ValueError('Expected 20 unique shot midpoints')
+              if positions != [28,95,155,240,345,420,474,520,565,620,678,728,768,802]: raise ValueError('Expected the 14 Episode 3 preview frames')
               pieces=[]
               for i in range(8):
                   frames=positions[i::8]
@@ -115,7 +115,7 @@ jobs:
         run: |
           if [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core; fi
           python3 -m pip install pillow
-      - name: Build 20-shot 4x5 contact sheet
+      - name: Build 14-shot 4x4 contact sheet
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |
@@ -130,7 +130,7 @@ jobs:
           if actual!=expected:
               raise ValueError(f'Preview frame mismatch: missing={sorted(expected-actual)}, extra={sorted(actual-expected)}')
           tile_w,tile_h=360,640
-          sheet=Image.new('RGB',(tile_w*4,tile_h*5),'#16191f')
+          sheet=Image.new('RGB',(tile_w*4,tile_h*4),'#16191f')
           font=ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',24)
           for index,(shot_id,_,_,frame) in enumerate(shots):
               with Image.open(Path('png')/f'{frame:06d}.png') as img:
@@ -143,13 +143,13 @@ jobs:
               draw.rounded_rectangle((10,10,10+w+24,10+ht+20),radius=12,fill='#17191f')
               draw.text((22,18-bounds[1]),shot_id,font=font,fill='white')
               sheet.paste(tile,((index%4)*tile_w,(index//4)*tile_h))
-          sheet.save('ep2_preview_sheet.png',optimize=True)
-          print('Built complete 1440x3200 sheet with',len(shots),'tiles')
+          sheet.save('ep3_preview_sheet.png',optimize=True)
+          print('Built complete 1440x2560 sheet with',len(shots),'tiles')
           PY
       - uses: actions/upload-artifact@v4
         with:
           name: preview_sheet
-          path: ep2_preview_sheet.png
+          path: ep3_preview_sheet.png
           if-no-files-found: error
           retention-days: 7
   full:
@@ -212,10 +212,10 @@ jobs:
           OUT_H=1280
           AUDIO=$(python3 -c "import json; print(json.load(open('config.json'))['audio_path'])")
           test "$FPS" -eq 30 && test "$OUT_W" -eq 720 && test "$OUT_H" -eq 1280 && test -f "$AUDIO"
-          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_02.mp4
+          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_03.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: episode_02
-          path: episode_02.mp4
+          name: episode_03
+          path: episode_03.mp4
           if-no-files-found: error
           retention-days: 7

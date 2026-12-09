@@ -4,9 +4,9 @@
   "output_width": 720,
   "output_height": 1280,
   "fps": 30,
-  "frames": 1706,
-  "samples": 8,
+  "frames": 818,
+  "samples": 16,
   "max_bounces": 1,
   "shards": 20,
-  "audio_path": "audio/ep2_audio.mp3"
+  "audio_path": "audio/ep3_audio.mp3"
 }
