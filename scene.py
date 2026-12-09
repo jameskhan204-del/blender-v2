@@ -557,29 +557,55 @@ class ActorRig:
 
 
 def attach_tuxedo_to_hero(hero):
-    """Tailored black tuxedo jacket + white shirt + red bow tie strictly on Hero's TORSO (z=0.72..1.26, NEVER touches his head!)."""
+    """Tailored black tuxedo jacket + white dress shirt + red bow tie measured strictly between Hero's HIPS and CHIN/NECK (zero face overlap!)."""
     m_tux = make_mat("TuxedoBlack", (0.04, 0.04, 0.05), rough=0.35)
     m_shirt = make_mat("DressShirtWhite", (0.98, 0.98, 0.99), rough=0.30)
     m_bowtie = make_mat("BowTieRed", (0.86, 0.06, 0.12), rough=0.25)
     m_gold = make_mat("TuxButtonGold", (0.96, 0.78, 0.16), rough=0.18, metallic=0.88)
 
-    tw, td, th = 0.56, 0.30, 0.54
+    bpy.context.view_layer.update()
+    # Measure exact hip Z from leg pivots and exact chin/neck Z from head pivot + face decals!
+    hip_z = 0.56
+    if hero.pivots.get("l_leg") is not None:
+        hip_z = hero.pivots["l_leg"].location.z - 0.02
+
+    neck_z = 1.00
+    if hero.pivots.get("head") is not None:
+        neck_z = hero.pivots["head"].location.z - 0.015
+    # Hard safety clamp: strictly below the lowest vertex of Hero's face decals!
+    for fv in hero.face_map.values():
+        fobj = fv[0] if isinstance(fv, (list, tuple)) else fv
+        if fobj and fobj.type == "MESH" and len(fobj.data.vertices) > 0:
+            face_bot_z = min((fobj.matrix_world @ v.co).z for v in fobj.data.vertices)
+            neck_z = min(neck_z, face_bot_z - 0.04)
+            break
+
+    # Measure torso width from left/right arm pivots so sleeves never clip!
+    tw = 0.52
+    if hero.pivots.get("l_arm") is not None and hero.pivots.get("r_arm") is not None:
+        arm_span = abs(hero.pivots["l_arm"].location.x - hero.pivots["r_arm"].location.x)
+        tw = max(0.42, min(0.58, arm_span * 0.68))
+
+    th = max(0.34, neck_z - hip_z)
+    cz = (hip_z + neck_z) * 0.5
+    td = 0.28
+
     tux = bpy.data.objects.new("HeroTuxedoRoot", None)
     bpy.context.scene.collection.objects.link(tux)
     tux.parent = hero.root
-    tux.location = (0.0, 0.0, 0.99)
+    tux.location = (0.0, 0.0, cz)
 
     add_box("TuxJacket", (0, 0, 0), (tw, td, th), m_tux, parent=tux)
-    front_y = -td * 0.5 - 0.006
-    add_box("TuxShirtBib", (0, front_y, th * 0.06), (tw * 0.32, 0.014, th * 0.74), m_shirt, parent=tux)
-    add_box("TuxLapelL", (-tw * 0.17, front_y - 0.004, th * 0.12), (tw * 0.11, 0.014, th * 0.50), m_tux, rot=(0, -0.18, 0), parent=tux)
-    add_box("TuxLapelR", (tw * 0.17, front_y - 0.004, th * 0.12), (tw * 0.11, 0.014, th * 0.50), m_tux, rot=(0, 0.18, 0), parent=tux)
-    bow_z = th * 0.40
-    add_box("BowTieKnot", (0, front_y - 0.012, bow_z), (0.038, 0.02, 0.032), m_bowtie, parent=tux)
-    add_box("BowTieWingL", (-0.052, front_y - 0.010, bow_z), (0.072, 0.018, 0.052), m_bowtie, rot=(0, 0.15, 0), parent=tux)
-    add_box("BowTieWingR", (0.052, front_y - 0.010, bow_z), (0.072, 0.018, 0.052), m_bowtie, rot=(0, -0.15, 0), parent=tux)
-    for bz in (th * 0.05, -th * 0.11):
-        add_sphere(f"TuxBtn_{bz:.2f}", (0, front_y - 0.010, bz), 0.015, m_gold, parent=tux)
+    front_y = -td * 0.5 - 0.008
+    add_box("TuxShirtBib", (0, front_y, th * 0.04), (tw * 0.30, 0.014, th * 0.78), m_shirt, parent=tux)
+    add_box("TuxLapelL", (-tw * 0.16, front_y - 0.004, th * 0.10), (tw * 0.10, 0.014, th * 0.52), m_tux, rot=(0, -0.18, 0), parent=tux)
+    add_box("TuxLapelR", (tw * 0.16, front_y - 0.004, th * 0.10), (tw * 0.10, 0.014, th * 0.52), m_tux, rot=(0, 0.18, 0), parent=tux)
+    bow_z = th * 0.38
+    add_box("BowTieKnot", (0, front_y - 0.012, bow_z), (0.036, 0.02, 0.030), m_bowtie, parent=tux)
+    add_box("BowTieWingL", (-0.048, front_y - 0.010, bow_z), (0.066, 0.018, 0.048), m_bowtie, rot=(0, 0.15, 0), parent=tux)
+    add_box("BowTieWingR", (0.048, front_y - 0.010, bow_z), (0.066, 0.018, 0.048), m_bowtie, rot=(0, -0.15, 0), parent=tux)
+    for bz in (th * 0.02, -th * 0.14):
+        add_sphere(f"TuxBtn_{bz:.2f}", (0, front_y - 0.010, bz), 0.014, m_gold, parent=tux)
 
 
 def build_city_rooftop_terrace():
@@ -812,7 +838,7 @@ def build_props_and_fx(hero, brother):
         colors=[(24, 22, 28), (225, 24, 112)],
         size=(1024, 560),
     )
-    voice_sign = add_sign_panel("SpeakerVoiceSign", (-0.15, 1.05, 1.78), 1.28, 0.68, voice_png, backing_mat=m_wave_pink)
+    voice_sign = add_sign_panel("SpeakerVoiceSign", (-0.28, 1.05, 1.78), 1.08, 0.58, voice_png, backing_mat=m_wave_pink)
 
     # 5. Giant Plush PINK TEDDY BEAR attached directly to Hero's LEFT hand socket (S09-S14)!
     teddy = bpy.data.objects.new("GiantPinkTeddyRoot", None)
@@ -856,8 +882,8 @@ def build_props_and_fx(hero, brother):
     school_sign = bpy.data.objects.new("SchoolChatSign", None)
     bpy.context.scene.collection.objects.link(school_sign)
     school_sign.parent = brother.hand_sockets["l_arm"]
-    school_sign.location = (0.0, -0.10, 0.06)
-    add_sign_panel("SchoolSignFace", (0, 0, 0), 0.72, 0.44, school_png, parent=school_sign, backing_mat=m_gold)
+    school_sign.location = (-0.10, -0.10, 0.06)
+    add_sign_panel("SchoolSignFace", (0, 0, 0), 0.66, 0.40, school_png, parent=school_sign, backing_mat=m_gold)
 
     # 8. Cartoon Blue Sweat Drop anchored cleanly beside Hero's temple on hero.root (z = 1.58)!
     sweat_drop = bpy.data.objects.new("HeroSweatDrop", None)
@@ -1187,7 +1213,7 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         # S12: Mortified Hero alone on sunset rooftop holding teddy bear & baby bottle + temple sweat drop
         (22.35, 24.10, (-0.35, -3.15, 1.40), (-0.35, -2.85, 1.40), (-0.35, -0.15, 1.14), (-0.35, -0.15, 1.16), 38, 41,  0.0, None, 0.0),
         # S13: CUT TO SCHOOL HALLWAY (X = 30.0)! Blue lockers + laughing Brother with SCHOOL CHAT sign + Hero!
-        (24.10, 27.15, (SCHOOL_X + 0.22, -4.15, 1.42), (SCHOOL_X + 0.22, -3.85, 1.42), (SCHOOL_X + 0.22, -0.15, 1.12), (SCHOOL_X + 0.22, -0.15, 1.12), 33, 36, -7.0, None, 0.0),
+        (24.10, 27.15, (SCHOOL_X + 0.35, -4.35, 1.42), (SCHOOL_X + 0.35, -4.05, 1.42), (SCHOOL_X + 0.35, -0.15, 1.12), (SCHOOL_X + 0.35, -0.15, 1.12), 31, 34, -7.0, None, 0.0),
         # S14: SCHOOL HALLWAY CTA close-up — Hero shrugging in front of blue lockers with pink teddy bear & baby bottle!
         (27.15, 28.84, (SCHOOL_X - 0.35, -2.65, 1.38), (SCHOOL_X - 0.35, -2.35, 1.38), (SCHOOL_X - 0.35, -0.15, 1.22), (SCHOOL_X - 0.35, -0.15, 1.24), 40, 44,  0.0, None, 0.0),
     ]
