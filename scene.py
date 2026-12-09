@@ -274,6 +274,29 @@ class ActorRig:
         if self.head_group is not None:
             self.pivots["head"] = self._make_head_pivot(self.head_group)
 
+        # EXACT SHOE GROUNDING: measure actual leg vertices in world space so feet ALWAYS touch z = 0.000!
+        bpy.context.view_layer.update()
+        leg_meshes = []
+        for lk in ("l_leg", "r_leg"):
+            pv = self.pivots.get(lk)
+            if pv is not None:
+                leg_meshes.extend([o for o in walk_descendants(pv) if o.type == "MESH" and not o.hide_render])
+        if not leg_meshes:
+            leg_meshes = [o for o in walk_descendants(self.root) if o.type == "MESH" and not o.hide_render]
+        lowest_z = 1e9
+        for m in leg_meshes:
+            mw = m.matrix_world
+            for v in m.data.vertices:
+                vz = (mw @ v.co).z
+                if vz < lowest_z:
+                    lowest_z = vz
+        if lowest_z < 1e8 and abs(lowest_z) > 1e-4:
+            self.raw_root.location.z -= lowest_z
+            for pv in self.pivots.values():
+                if pv is not None:
+                    pv.location.z -= lowest_z
+            bpy.context.view_layer.update()
+
     def _discover_limbs(self):
         # Collect ALL direct children (handles both single-mesh R6 limbs AND multi-mesh GF arms/elbows/hands!)
         for o in list(self.raw_root.children):
@@ -415,7 +438,7 @@ class ActorRig:
             f = int(round(f0 + t * (f1 - f0)))
             x = p0[0] + (p1[0] - p0[0]) * t
             y = p0[1] + (p1[1] - p0[1]) * t
-            bob = abs(math.sin(i * math.pi * 0.5)) * 0.06
+            bob = (abs(math.sin(i * math.pi * 0.5)) * 0.025) if (0 < i < steps) else 0.0
             self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.04, interp="LINEAR")
             sw = 0.48 * (1 if i % 2 == 0 else -1) if i < steps else 0.0
             for k, sign in (("l_leg", 1), ("r_leg", -1), ("l_arm", -0.65), ("r_arm", 0.65)):
@@ -576,10 +599,11 @@ def build_props(hero, brother, car):
     brush = bpy.data.objects.new("GiantSteelBrush", None)
     bpy.context.scene.collection.objects.link(brush)
     brush.parent = brother.hand_sockets["r_arm"]
-    brush.location = (0.0, -0.05, -0.02)
-    add_cyl("BrushHandle", (0, -0.22, 0), 0.04, 0.55, m_wood, rot=(math.pi / 2, 0, 0), parent=brush)
-    add_box("BrushHead", (0, -0.56, 0), (0.34, 0.22, 0.10), m_wood, parent=brush)
-    add_box("BrushBristles", (0, -0.56, -0.09), (0.32, 0.20, 0.10), m_steel, parent=brush)
+    brush.location = (0.0, -0.04, -0.02)
+    brush.rotation_euler = (-0.55, 0.0, 0.0)
+    add_cyl("BrushHandle", (0, -0.20, 0), 0.038, 0.48, m_wood, rot=(math.pi / 2, 0, 0), parent=brush)
+    add_box("BrushHead", (0, -0.48, 0), (0.32, 0.20, 0.09), m_wood, parent=brush)
+    add_box("BrushBristles", (0, -0.48, -0.08), (0.30, 0.18, 0.09), m_steel, parent=brush)
 
     # 3. Neon Pink Spray Paint Can (Brother holds it in S05-S06, Hero holds it in S10-S11)
     spray_bro = bpy.data.objects.new("SprayCanBro", None)
@@ -620,9 +644,9 @@ def build_props(hero, brother, car):
     grounded_sign = bpy.data.objects.new("GroundedSign", None)
     bpy.context.scene.collection.objects.link(grounded_sign)
     grounded_sign.parent = hero.root
-    grounded_sign.location = (0.0, -0.52, 0.98)
-    add_cyl("GroundedStick", (0, 0, -0.45), 0.035, 0.85, m_wood, parent=grounded_sign)
-    add_sign_panel("GroundedBoard", (0, 0, 0.16), 0.92, 0.56, grounded_png, parent=grounded_sign, backing_mat=m_wood)
+    grounded_sign.location = (0.0, -0.48, 0.86)
+    add_cyl("GroundedStick", (0, 0, -0.42), 0.032, 0.82, m_wood, parent=grounded_sign)
+    add_sign_panel("GroundedBoard", (0, 0, 0.10), 0.86, 0.52, grounded_png, parent=grounded_sign, backing_mat=m_wood)
 
     return {
         "sponge": sponge,
@@ -717,136 +741,142 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
 
     key_pose_loc_rot(world_objs["door_pivot"], 1, rot=(0, 0, 0), interp="CONSTANT")
 
-    # ---------- EXACT AUDIO-SYNCED CHOREOGRAPHY (ZERO CAR CLIPPING, ZERO BLOCKED CAMERAS) ----------
-    # Car occupies x in [-2.25, +0.15], y in [-0.55, +2.65]. All characters stay cleanly outside!
+    # ---------- EXACT AUDIO-SYNCED CHOREOGRAPHY (GROUNDED FEET, INWARD DOOR, ZERO CLIPPING) ----------
+    # Car occupies x in [-2.25, +0.15], y in [-0.55, +2.65].
+    # Door at x=1.65, y=3.56 swings INWARD (+1.55 rad) so Hero walks cleanly through without ever touching the door!
 
-    # S01 (0.00 - 1.85s): WIDE — Shiny red sports car on left, Hero flexing in middle, Brother on right
-    hero.place(sec(0.0), (0.75, 0.15, 0.0), rot_z=-0.12)
-    brother.place(sec(0.0), (1.80, 0.35, 0.0), rot_z=-0.25)
+    # S01 (0.00 - 1.85s): WIDE — Red sports car (left), Hero flexing (center), Brother (right) — all 3 inside frame!
+    hero.place(sec(0.0), (0.65, 0.15, 0.0), rot_z=-0.10)
+    brother.place(sec(0.0), (1.50, 0.30, 0.0), rot_z=-0.22)
     gf.place(sec(0.0), (8.0, -1.5, 0.0), rot_z=0.0)
     hero.pose(sec(0.0), "flex", talk_end=sec(1.75), snap=False)
     brother.pose(sec(0.0), "idle", snap=False)
     gf.pose(sec(0.0), "idle", snap=False)
 
-    # S02 (1.85 - 4.45s): MEDIUM 2-SHOT — Hero hands yellow sponge to Brother, both angled 3/4 toward camera!
-    hero.place(sec(1.85), (0.75, -0.35, 0.0), rot_z=-0.38)
-    brother.place(sec(1.85), (1.85, -0.35, 0.0), rot_z=0.38)
+    # S02 (1.85 - 4.45s): MEDIUM 2-SHOT — Hero hands hand-sized yellow sponge to Brother
+    hero.place(sec(1.85), (0.75, -0.35, 0.0), rot_z=-0.35)
+    brother.place(sec(1.85), (1.80, -0.35, 0.0), rot_z=0.35)
     hero.pose(sec(1.90), "hold_r", talk_end=sec(4.20))
     brother.pose(sec(1.90), "idle")
     pop_visible(props["sponge"], sec(1.95), frame_off=sec(4.45), target_scale=(1, 1, 1))
 
-    # S03 (4.45 - 5.80s): MEDIUM-WIDE — Hero walks cleanly into house front door (Brother safely out of camera lane!)
+    # S03 (4.45 - 5.80s): MEDIUM-WIDE — Door swings INWARD (+1.55 rad) before Hero walks cleanly inside!
     key_pose_loc_rot(world_objs["door_pivot"], sec(4.45), rot=(0, 0, 0), interp="BEZIER")
-    key_pose_loc_rot(world_objs["door_pivot"], sec(4.85), rot=(0, 0, -1.45), interp="BEZIER")
-    key_pose_loc_rot(world_objs["door_pivot"], sec(5.75), rot=(0, 0, 0), interp="BEZIER")
-    hero.walk(sec(4.45), sec(5.65), (1.55, 1.35, 0.0), (1.65, 4.10, 0.0), rot_z=math.pi)
+    key_pose_loc_rot(world_objs["door_pivot"], sec(4.70), rot=(0, 0, 1.55), interp="BEZIER")
+    key_pose_loc_rot(world_objs["door_pivot"], sec(5.70), rot=(0, 0, 1.55), interp="BEZIER")
+    key_pose_loc_rot(world_objs["door_pivot"], sec(5.85), rot=(0, 0, 0), interp="BEZIER")
+    hero.walk(sec(4.45), sec(5.65), (1.65, 1.45, 0.0), (1.65, 4.10, 0.0), rot_z=math.pi)
     hero.place(sec(5.78), (1.65, 5.20, 0.0), rot_z=math.pi)
     brother.place(sec(4.45), (-2.65, 0.45, 0.0), rot_z=-0.55)
     brother.pose(sec(4.50), "idle")
 
-    # S04 (5.80 - 10.25s): MEDIUM-WIDE — Brother stands cleanly BESIDE car (x=0.65) scraping paint off with giant steel brush!
-    brother.place(sec(5.80), (0.65, 0.10, 0.0), rot_z=0.55)
+    # S04 (5.80 - 10.25s): MEDIUM-WIDE — Brother stands cleanly beside hood scrubbing with steel brush (low arm = touches hood!)
+    brother.place(sec(5.80), (0.45, 0.15, 0.0), rot_z=0.85)
     brother.pose(sec(5.85), "hold_r")
     pop_visible(props["brush"], sec(6.50), frame_off=sec(10.25), target_scale=(1, 1, 1))
     for idx, f in enumerate(range(sec(6.60), sec(10.10), 6)):
-        ang = -1.35 if (idx % 2 == 0) else -0.80
+        ang = -0.95 if (idx % 2 == 0) else -0.62
         key_pose_loc_rot(brother.pivots["r_arm"], f, rot=(ang, 0.08, 0.0), interp="BEZIER")
     for i, sp in enumerate(props["sparks"]):
         f_sp = sec(6.80) + (i % 5) * 8
         pop_visible(sp, f_sp, frame_off=sec(10.20), target_scale=(1, 1, 1))
         a = (i / len(props["sparks"])) * math.tau
-        key_pose_loc_rot(sp, f_sp, loc=(-0.55, 0.35, 0.92), interp="BEZIER")
-        key_pose_loc_rot(sp, f_sp + 10, loc=(-0.55 + math.cos(a) * 0.70, 0.25 + math.sin(a) * 0.60, 1.45), interp="BEZIER")
-    # Paint turns into scratched bare metal at 7.90s (visible in S04 preview too!)
+        key_pose_loc_rot(sp, f_sp, loc=(-0.55, 0.35, 0.88), interp="BEZIER")
+        key_pose_loc_rot(sp, f_sp + 10, loc=(-0.55 + math.cos(a) * 0.65, 0.25 + math.sin(a) * 0.55, 1.38), interp="BEZIER")
+    # Paint turns into scratched bare metal at 7.90s
     key_pose_loc_rot(car["shell_red"], sec(7.89), scale=(1, 1, 1), interp="CONSTANT")
     key_pose_loc_rot(car["shell_red"], sec(7.90), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
     key_pose_loc_rot(car["shell_tin"], sec(7.89), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
     key_pose_loc_rot(car["shell_tin"], sec(7.90), scale=(1, 1, 1), interp="CONSTANT")
 
     # S05 (10.25 - 12.80s): MEDIUM-WIDE — Brother sprays the whole car NEON PINK!
-    brother.place(sec(10.25), (0.75, -0.05, 0.0), rot_z=0.50)
+    brother.place(sec(10.25), (0.65, -0.05, 0.0), rot_z=0.55)
     brother.pose(sec(10.30), "hold_r")
     pop_visible(props["spray_bro"], sec(10.30), frame_off=sec(12.80), target_scale=(1, 1, 1))
     for i, pf in enumerate(props["pink_puffs"]):
         f_pf = sec(10.45) + i * 4
         pop_visible(pf, f_pf, frame_off=sec(12.75), target_scale=(1.15, 1.15, 1.15))
-        key_pose_loc_rot(pf, f_pf, loc=(0.15, 0.15, 0.98), interp="BEZIER")
-        key_pose_loc_rot(pf, f_pf + 12, loc=(-0.85 + (i % 3) * 0.25, 0.55, 1.15), interp="BEZIER")
-    # Car body turns NEON PINK at 11.10s!
+        key_pose_loc_rot(pf, f_pf, loc=(0.15, 0.15, 0.95), interp="BEZIER")
+        key_pose_loc_rot(pf, f_pf + 12, loc=(-0.85 + (i % 3) * 0.25, 0.55, 1.12), interp="BEZIER")
+    # Car body turns NEON PINK at 11.10s
     key_pose_loc_rot(car["shell_tin"], sec(11.09), scale=(1, 1, 1), interp="CONSTANT")
     key_pose_loc_rot(car["shell_tin"], sec(11.10), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
     key_pose_loc_rot(car["shell_pink"], sec(11.09), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
     key_pose_loc_rot(car["shell_pink"], sec(11.10), scale=(1, 1, 1), interp="CONSTANT")
 
-    # S06 (12.80 - 15.05s): MEDIUM-WIDE — Plunger stuck vertically on pink car hood, Brother reacting beside it!
-    brother.place(sec(12.80), (0.65, -0.15, 0.0), rot_z=0.55)
-    brother.pose(sec(12.85), "explain")
+    # S06 (12.80 - 15.05s): MEDIUM-WIDE — Plunger stuck on pink car hood, Brother reacting cleanly beside it (no arm poking lens!)
+    brother.place(sec(12.80), (0.65, 0.15, 0.0), rot_z=0.35)
+    brother.pose(sec(12.85), "panic")
     pop_visible(props["plunger"], sec(12.85), target_scale=(1, 1, 1))
     for idx, f in enumerate(range(sec(12.90), sec(15.05), 5)):
         wob = 0.16 if (idx % 2 == 0) else -0.16
         key_pose_loc_rot(props["plunger"], f, rot=(wob, -wob * 0.7, 0.0), interp="BEZIER")
     key_pose_loc_rot(props["plunger"], sec(15.05), rot=(0.04, 0.0, 0.0), interp="CONSTANT")
 
-    # S07 (15.05 - 16.40s): MEDIUM — Hero walks back outside through front door
-    key_pose_loc_rot(world_objs["door_pivot"], sec(15.05), rot=(0, 0, -1.45), interp="BEZIER")
-    key_pose_loc_rot(world_objs["door_pivot"], sec(16.35), rot=(0, 0, 0), interp="BEZIER")
+    # S07 (15.05 - 16.40s): MEDIUM — Door swings INWARD (+1.55 rad) as Hero walks cleanly back outside!
+    key_pose_loc_rot(world_objs["door_pivot"], sec(15.05), rot=(0, 0, 1.55), interp="BEZIER")
+    key_pose_loc_rot(world_objs["door_pivot"], sec(16.25), rot=(0, 0, 1.55), interp="BEZIER")
+    key_pose_loc_rot(world_objs["door_pivot"], sec(16.45), rot=(0, 0, 0), interp="BEZIER")
     hero.walk(sec(15.05), sec(16.30), (1.65, 3.60, 0.0), (1.55, 1.35, 0.0), rot_z=0.0)
-    brother.place(sec(15.05), (0.65, -0.45, 0.0), rot_z=0.15)
+    brother.place(sec(15.05), (0.65, -0.85, 0.0), rot_z=0.15)
     brother.pose(sec(15.10), "idle")
 
-    # S08 (16.40 - 18.15s): WIDE — All 4 wheels fall off pink car, Hero panicking beside Brother (ZERO car overlap!)
-    hero.place(sec(16.40), (1.65, 0.65, 0.0), rot_z=0.35)
-    brother.place(sec(16.40), (0.75, -0.45, 0.0), rot_z=0.15)
+    # S08 (16.40 - 18.15s): WIDE — All 4 wheels fall off pink car, Hero & Brother cleanly separated on right!
+    hero.place(sec(16.40), (0.85, -1.15, 0.0), rot_z=0.25)
+    brother.place(sec(16.40), (1.95, -0.95, 0.0), rot_z=0.15)
     hero.pose(sec(16.45), "panic")
     brother.pose(sec(16.45), "idle")
     key_pose_loc_rot(car["body_holder"], sec(16.40), loc=(0, 0, 0), rot=(0, 0, 0), interp="BEZIER")
     key_pose_loc_rot(car["body_holder"], sec(16.65), loc=(0, 0, -0.22), rot=(0.03, -0.04, 0), interp="BEZIER")
     key_pose_loc_rot(car["bumper"], sec(16.40), loc=(0, -1.70, 0.36), rot=(0, 0, 0), interp="BEZIER")
-    key_pose_loc_rot(car["bumper"], sec(16.75), loc=(0.05, -1.95, 0.11), rot=(0.25, 0.08, 0.12), interp="BEZIER")
+    key_pose_loc_rot(car["bumper"], sec(16.75), loc=(0.05, -2.00, 0.11), rot=(0.25, 0.08, 0.12), interp="BEZIER")
     wheel_roll_targets = {
-        "FL": ((-1.65, -1.45, 0.34), (0.35, 0.45, 0.65)),
-        "FR": ((1.15, -1.65, 0.34), (-0.30, -0.45, -0.55)),
-        "RL": ((-1.75, 1.35, 0.34), (0.25, 0.35, 0.80)),
-        "RR": ((1.25, 1.25, 0.34), (-0.25, -0.35, -0.75)),
+        "FL": ((-1.85, -1.65, 0.34), (0.45, 0.55, 0.75)),
+        "FR": ((1.10, -1.95, 0.34), (-0.40, -0.55, -0.65)),
+        "RL": ((-1.95, 1.45, 0.34), (0.35, 0.45, 0.85)),
+        "RR": ((1.05, 1.35, 0.34), (-0.35, -0.45, -0.80)),
     }
     for wk, wloc in car["wheel_specs"].items():
         tloc, trot = wheel_roll_targets[wk]
         key_pose_loc_rot(car["wheels"][wk], sec(16.40), loc=wloc, rot=(0, 0, 0), interp="BEZIER")
         key_pose_loc_rot(car["wheels"][wk], sec(17.95), loc=tloc, rot=trot, interp="BEZIER")
 
-    # S09 (18.15 - 19.45s): MEDIUM — GF walks in from right facing 3/4 toward camera so we see her shocked face!
-    gf.walk(sec(18.15), sec(19.35), (3.40, -1.05, 0.0), (1.95, -0.85, 0.0), rot_z=0.85)
-    gf.place(sec(19.40), (1.95, -0.85, 0.0), rot_z=0.45)
+    # S09 (18.15 - 19.45s): MEDIUM — GF walks forward from right facing 3/4 toward camera so her shocked face is centered!
+    gf.walk(sec(18.15), sec(19.35), (2.75, 0.75, 0.0), (2.15, -1.25, 0.0), rot_z=0.22)
+    gf.place(sec(19.40), (2.15, -1.25, 0.0), rot_z=0.35)
     gf.pose(sec(19.42), "crossed")
+    # Move Hero & Brother cleanly out of S09's left edge
+    hero.place(sec(18.15), (-0.85, -1.85, 0.0), rot_z=-0.25)
+    brother.place(sec(18.15), (-1.85, -1.85, 0.0), rot_z=-0.35)
 
-    # S10 (19.45 - 21.85s): WIDE 3-SHOT — Brother (left) points at Hero (middle holding pink spray can), GF (right) shocked!
-    brother.place(sec(19.45), (-0.15, -0.95, 0.0), rot_z=-0.45)
-    hero.place(sec(19.45), (0.95, -0.55, 0.0), rot_z=-0.10)
-    gf.place(sec(19.45), (2.05, -0.85, 0.0), rot_z=0.55)
+    # S10 (19.45 - 21.85s): WIDE 3-SHOT — All 3 cleanly in front of pink car on open driveway (ZERO car overlap!)
+    brother.place(sec(19.45), (-0.25, -1.75, 0.0), rot_z=-0.30)
+    hero.place(sec(19.45), (0.90, -1.55, 0.0), rot_z=-0.08)
+    gf.place(sec(19.45), (2.05, -1.75, 0.0), rot_z=0.45)
     hero.pose(sec(19.50), "hold_r")
     brother.pose(sec(19.50), "point", talk_end=sec(21.80))
     gf.pose(sec(19.50), "crossed")
     pop_visible(props["spray_hero"], sec(19.65), frame_off=sec(23.40), target_scale=(1, 1, 1))
 
-    # S11 (21.85 - 23.35s): CLEAN MEDIUM CLOSE-UP — Brother's full head & upper torso yelling "He ruined your date!"
-    brother.place(sec(21.85), (-0.15, -0.95, 0.0), rot_z=-0.25)
-    brother.pose(sec(21.90), "point", talk_end=sec(23.30))
+    # S11 (21.85 - 23.35s): CLEAN MEDIUM CLOSE-UP — Brother on open driveway yelling "He ruined your date!" (arm stays in frame!)
+    brother.place(sec(21.85), (0.25, -1.85, 0.0), rot_z=-0.10)
+    brother.pose(sec(21.90), "explain", talk_end=sec(23.30))
     hero.pose(sec(21.90), "panic")
     gf.pose(sec(21.90), "crossed")
 
-    # S12 (23.35 - 25.05s): MEDIUM — Hero holding "GROUNDED: 1 MONTH!" sign cleanly in front of house door (no stray wheel!)
-    hero.place(sec(23.35), (1.65, 1.55, 0.0), rot_z=0.0)
+    # S12 (23.35 - 25.05s): MEDIUM — Hero holding "GROUNDED: 1 MONTH!" cleanly on right driveway (zero stray wheels!)
+    hero.place(sec(23.35), (1.85, -0.35, 0.0), rot_z=0.0)
     brother.place(sec(23.35), (6.5, 0.5, 0.0), rot_z=0.0)
     gf.place(sec(23.35), (7.5, 0.5, 0.0), rot_z=0.0)
     hero.pose(sec(23.40), "hold_both", talk_end=sec(25.00))
     pop_visible(props["grounded_sign"], sec(23.40), frame_off=sec(25.05), target_scale=(1, 1, 1))
 
-    # S13 (25.05 - 26.15s): WIDE — Wrecked neon pink car with hood plunger & fallen wheels centered nicely
-    hero.place(sec(25.05), (1.25, 0.55, 0.0), rot_z=0.35)
+    # S13 (25.05 - 26.15s): WIDE — Wrecked bright pink car with hood plunger & fallen wheels centered nicely
+    hero.place(sec(25.05), (1.55, 0.55, 0.0), rot_z=0.35)
     hero.pose(sec(25.10), "explain")
 
     # S14 (26.15 - 27.27s): CLEAN CLOSE-UP — Hero facing camera for final CTA
-    hero.place(sec(26.15), (1.15, 0.35, 0.0), rot_z=0.0)
+    hero.place(sec(26.15), (1.55, -0.35, 0.0), rot_z=0.0)
     hero.pose(sec(26.20), "explain", talk_end=sec(27.15))
 
     # ---------- NON-STOP XENOST FACE SWAPS ----------
@@ -879,23 +909,23 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
         (sec(21.85), "angry"),
     ])
 
-    # ---------- 14 PROPERLY FRAMED XENOST SHOTS (WIDE / MEDIUM / CLEAN CLOSE-UPS) ----------
+    # ---------- 14 PROPERLY FRAMED XENOST SHOTS (GROUNDED, ZERO CLIPPING, CLEAN MARGINS) ----------
     # (s0, s1, cam0, cam1, tgt0, tgt1, lens0, lens1, shake)
     shots = [
-        (0.00,  1.85,  (0.10, -4.65, 1.55), (0.10, -4.20, 1.50), (-0.05, 0.70, 0.95), (0.00, 0.70, 0.95),  24, 26, 0.0),   # S01 WIDE: Red car + Hero + Brother
-        (1.85,  4.45,  (1.30, -3.55, 1.42), (1.30, -3.15, 1.42), (1.30, -0.35, 1.15), (1.30, -0.35, 1.15), 28, 31, 0.0),   # S02 MEDIUM 2-SHOT: Hero + sponge + Brother
-        (4.45,  5.80,  (1.65, -1.65, 1.55), (1.65, -1.15, 1.55), (1.65, 3.10, 1.25),  (1.65, 3.45, 1.25),  28, 31, 0.0),   # S03 MEDIUM-WIDE: Hero enters front door
-        (5.80,  10.25, (0.35, -3.85, 1.48), (0.25, -3.40, 1.45), (-0.30, 0.55, 1.00), (-0.35, 0.55, 1.00), 25, 28, 0.03),  # S04 MEDIUM-WIDE: Brother + giant brush + car
-        (10.25, 12.80, (0.35, -3.95, 1.48), (0.25, -3.50, 1.45), (-0.30, 0.55, 0.98), (-0.35, 0.55, 0.98), 25, 28, 0.0),   # S05 MEDIUM-WIDE: Neon pink spray + puffs
-        (12.80, 15.05, (0.25, -3.75, 1.50), (0.15, -3.35, 1.48), (-0.35, 0.45, 1.05), (-0.40, 0.45, 1.05), 26, 29, 0.0),   # S06 MEDIUM-WIDE: Plunger on hood + Brother
-        (15.05, 16.40, (1.60, -1.85, 1.50), (1.60, -1.45, 1.48), (1.60, 2.20, 1.15),  (1.58, 1.90, 1.15),  28, 31, 0.0),   # S07 MEDIUM: Hero walks back outside
-        (16.40, 18.15, (0.15, -4.85, 1.60), (0.15, -4.40, 1.55), (0.05, 0.60, 0.88),  (0.05, 0.60, 0.88),  23, 25, 0.12),  # S08 WIDE: All 4 wheels fall off + Hero & Bro
-        (18.15, 19.45, (0.45, -3.45, 1.45), (0.75, -3.05, 1.45), (2.35, -0.90, 1.12), (1.95, -0.85, 1.14), 28, 32, 0.0),   # S09 MEDIUM: GF walks in 3/4 front view
-        (19.45, 21.85, (0.95, -4.55, 1.48), (0.95, -4.15, 1.45), (0.95, -0.75, 1.08), (0.95, -0.75, 1.08), 24, 26, 0.0),   # S10 WIDE 3-SHOT: Bro + Hero(can) + GF
-        (21.85, 23.35, (-0.15, -3.35, 1.45),(-0.15, -2.95, 1.45),(-0.15, -0.95, 1.32),(-0.15, -0.95, 1.34),34, 38, 0.02),  # S11 CLEAN CLOSE-UP: Brother full head/torso
-        (23.35, 25.05, (1.65, -1.95, 1.38), (1.65, -1.55, 1.38), (1.65, 1.25, 1.08),  (1.65, 1.25, 1.08),  26, 29, 0.0),   # S12 MEDIUM: Hero + GROUNDED 1 MONTH sign
-        (25.05, 26.15, (-0.35, -3.95, 1.48),(-0.45, -3.55, 1.45),(-0.95, 0.85, 0.85), (-0.95, 0.85, 0.85), 25, 28, 0.0),   # S13 WIDE: Wrecked pink car + plunger centered
-        (26.15, 27.27, (1.15, -1.75, 1.48), (1.15, -1.35, 1.48), (1.15, 0.35, 1.32),  (1.15, 0.35, 1.34),  36, 40, 0.0),   # S14 CLEAN CLOSE-UP: Hero CTA
+        (0.00,  1.85,  (0.05, -5.35, 1.55), (0.05, -4.85, 1.50), (-0.15, 0.55, 0.92), (-0.10, 0.55, 0.92), 24, 26, 0.0),   # S01 WIDE: Red car + Hero + Brother all in frame
+        (1.85,  4.45,  (1.28, -3.75, 1.40), (1.28, -3.35, 1.40), (1.28, -0.35, 1.05), (1.28, -0.35, 1.05), 28, 31, 0.0),   # S02 MEDIUM 2-SHOT: Hero + sponge + Brother
+        (4.45,  5.80,  (1.65, -1.65, 1.50), (1.65, -1.15, 1.50), (1.65, 3.10, 1.20),  (1.65, 3.45, 1.20),  28, 31, 0.0),   # S03 MEDIUM-WIDE: Hero enters inward-open door
+        (5.80,  10.25, (0.20, -4.15, 1.48), (0.10, -3.70, 1.45), (-0.35, 0.55, 0.95), (-0.40, 0.55, 0.95), 25, 28, 0.03),  # S04 MEDIUM-WIDE: Brother scrubbing hood
+        (10.25, 12.80, (0.25, -4.15, 1.48), (0.15, -3.70, 1.45), (-0.35, 0.55, 0.95), (-0.40, 0.55, 0.95), 25, 28, 0.0),   # S05 MEDIUM-WIDE: Neon pink spray + puffs
+        (12.80, 15.05, (0.15, -4.25, 1.50), (0.05, -3.80, 1.48), (-0.40, 0.50, 0.98), (-0.45, 0.50, 0.98), 25, 28, 0.0),   # S06 MEDIUM-WIDE: Plunger on hood + Brother
+        (15.05, 16.40, (1.60, -1.85, 1.48), (1.60, -1.45, 1.48), (1.60, 2.20, 1.12),  (1.58, 1.90, 1.12),  28, 31, 0.0),   # S07 MEDIUM: Hero walks cleanly out door
+        (16.40, 18.15, (0.25, -5.25, 1.62), (0.25, -4.75, 1.58), (0.05, 0.25, 0.88),  (0.05, 0.25, 0.88),  23, 25, 0.12),  # S08 WIDE: All 4 wheels fall off + Hero & Bro
+        (18.15, 19.45, (2.25, -4.45, 1.42), (2.20, -4.05, 1.42), (2.40, -0.35, 1.05), (2.20, -1.05, 1.05), 30, 34, 0.0),   # S09 MEDIUM: GF walking forward (3/4 front face!)
+        (19.45, 21.85, (0.90, -5.45, 1.45), (0.90, -4.95, 1.42), (0.90, -1.65, 1.02), (0.90, -1.65, 1.02), 24, 26, 0.0),   # S10 WIDE 3-SHOT: Bro + Hero(can) + GF in front of car
+        (21.85, 23.35, (0.25, -4.35, 1.42), (0.25, -3.95, 1.42), (0.25, -1.85, 1.25), (0.25, -1.85, 1.28), 32, 36, 0.02),  # S11 CLEAN MEDIUM CLOSE-UP: Brother blaming Hero
+        (23.35, 25.05, (1.85, -3.75, 1.38), (1.85, -3.35, 1.38), (1.85, -0.35, 1.05), (1.85, -0.35, 1.05), 26, 29, 0.0),   # S12 MEDIUM: Hero + GROUNDED 1 MONTH sign (clean driveway)
+        (25.05, 26.15, (-0.35, -4.15, 1.48),(-0.45, -3.75, 1.45),(-0.95, 0.85, 0.85), (-0.95, 0.85, 0.85), 25, 28, 0.0),   # S13 WIDE: Wrecked pink car + plunger centered
+        (26.15, 27.27, (1.55, -2.55, 1.45), (1.55, -2.15, 1.45), (1.55, -0.35, 1.28), (1.55, -0.35, 1.30), 36, 40, 0.0),   # S14 CLEAN CLOSE-UP: Hero CTA
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, shake in shots:
