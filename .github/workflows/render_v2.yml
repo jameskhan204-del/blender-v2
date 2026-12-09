@@ -46,7 +46,7 @@ jobs:
           if mode == 'preview':
               output=subprocess.check_output(['python3','shot_plan.py',str(total)],text=True)
               positions=[int(line) for line in output.splitlines()]
-              if positions != [50,136,198,236,286,345,405,472,535,605,654,695,760,848]: raise ValueError('Expected the 14 Episode 4 preview frames')
+              if positions != [45,136,198,236,286,345,405,472,535,605,654,695,760,848]: raise ValueError('Expected the 14 Episode 4 preview frames')
               pieces=[]
               for i in range(8):
                   frames=positions[i::8]

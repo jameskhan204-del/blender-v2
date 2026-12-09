@@ -35,16 +35,29 @@ def shade_smooth(obj):
             poly.use_smooth = True
 
 
-def make_mat(name, rgba, rough=0.40, metallic=0.0, emit=0.0):
+def make_mat(name, rgba, rough=0.40, metallic=0.0, emit=0.0, use_ao=False):
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
     nt.nodes.clear()
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
-    bsdf.inputs["Base Color"].default_value = (rgba[0], rgba[1], rgba[2], 1.0)
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metallic
+    if use_ao:
+        ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+        ao.samples = 8
+        ao.inputs["Distance"].default_value = 0.8
+        ao.inputs["Color"].default_value = (rgba[0], rgba[1], rgba[2], 1.0)
+        mix = nt.nodes.new("ShaderNodeMix")
+        mix.data_type = "RGBA"
+        mix.blend_type = "MULTIPLY"
+        mix.inputs["Factor"].default_value = 0.55
+        mix.inputs["A"].default_value = (rgba[0], rgba[1], rgba[2], 1.0)
+        nt.links.new(ao.outputs["AO"], mix.inputs["B"])
+        nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    else:
+        bsdf.inputs["Base Color"].default_value = (rgba[0], rgba[1], rgba[2], 1.0)
     if emit > 0.0:
         bsdf.inputs["Emission Color"].default_value = (rgba[0], rgba[1], rgba[2], 1.0)
         bsdf.inputs["Emission Strength"].default_value = emit
@@ -52,7 +65,49 @@ def make_mat(name, rgba, rough=0.40, metallic=0.0, emit=0.0):
     return mat
 
 
-def make_image_mat(name, img_path, emit=0.35):
+def make_hardwood_plank_mat(name="HoneyOakPlanks"):
+    mat = bpy.data.materials.new(name)
+    mat.use_nodes = True
+    nt = mat.node_tree
+    nt.nodes.clear()
+    out = nt.nodes.new("ShaderNodeOutputMaterial")
+    bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+    tc = nt.nodes.new("ShaderNodeTexCoord")
+    mp = nt.nodes.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = (1.6, 0.55, 1.0)
+    brick = nt.nodes.new("ShaderNodeTexBrick")
+    brick.offset = 0.5
+    brick.inputs["Color1"].default_value = (0.44, 0.21, 0.08, 1.0)
+    brick.inputs["Color2"].default_value = (0.34, 0.15, 0.055, 1.0)
+    brick.inputs["Mortar"].default_value = (0.14, 0.06, 0.02, 1.0)
+    brick.inputs["Scale"].default_value = 4.2
+    brick.inputs["Mortar Size"].default_value = 0.014
+    brick.inputs["Mortar Smooth"].default_value = 0.15
+    brick.inputs["Brick Width"].default_value = 0.45
+    brick.inputs["Row Height"].default_value = 1.65
+
+    ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
+    ao.samples = 8
+    ao.inputs["Distance"].default_value = 0.85
+    mix = nt.nodes.new("ShaderNodeMix")
+    mix.data_type = "RGBA"
+    mix.blend_type = "MULTIPLY"
+    mix.inputs["Factor"].default_value = 0.65
+
+    bsdf.inputs["Roughness"].default_value = 0.25
+    if "Specular IOR Level" in bsdf.inputs:
+        bsdf.inputs["Specular IOR Level"].default_value = 0.55
+
+    nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
+    nt.links.new(mp.outputs["Vector"], brick.inputs["Vector"])
+    nt.links.new(brick.outputs["Color"], mix.inputs["A"])
+    nt.links.new(ao.outputs["AO"], mix.inputs["B"])
+    nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+    return mat
+
+
+def make_image_mat(name, img_path, emit=0.32):
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -61,7 +116,7 @@ def make_image_mat(name, img_path, emit=0.35):
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tex = nt.nodes.new("ShaderNodeTexImage")
     tex.image = bpy.data.images.load(img_path)
-    bsdf.inputs["Roughness"].default_value = 0.45
+    bsdf.inputs["Roughness"].default_value = 0.42
     bsdf.inputs["Emission Strength"].default_value = emit
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
     nt.links.new(tex.outputs["Color"], bsdf.inputs["Emission Color"])
@@ -106,8 +161,7 @@ def render_star_badge_png(filename, size=(1024, 512)):
     d = ImageDraw.Draw(img)
     W, H = size
     d.rectangle([10, 10, W - 10, H - 10], outline=(215, 24, 24), width=26)
-    # Draw bold red 5-point star on left
-    cx, cy, r_out, r_in = 175, H // 2, 118, 48
+    cx, cy, r_out, r_in = 175, H // 2, 120, 48
     pts = []
     for k in range(10):
         ang = -math.pi / 2 + k * (math.pi / 5)
@@ -122,6 +176,23 @@ def render_star_badge_png(filename, size=(1024, 512)):
     ty = (H - th) // 2 - 14
     d.text((tx + 6, ty + 6), txt, font=font, fill=(170, 130, 0))
     d.text((tx, ty), txt, font=font, fill=(20, 18, 22))
+    img.save(path)
+    return path
+
+
+def render_rug_png(filename, size=(1024, 1024)):
+    path = os.path.join(TEX_DIR, filename)
+    img = Image.new("RGB", size, (158, 22, 34))
+    d = ImageDraw.Draw(img)
+    W, H = size
+    # Gold outer border + stitched cream inner dashes
+    d.rectangle([0, 0, W - 1, H - 1], outline=(228, 178, 42), width=46)
+    d.rectangle([62, 62, W - 62, H - 62], outline=(252, 232, 168), width=10)
+    for k in range(88, W - 88, 36):
+        d.line([(k, 96), (k + 18, 96)], fill=(245, 210, 110), width=6)
+        d.line([(k, H - 96), (k + 18, H - 96)], fill=(245, 210, 110), width=6)
+        d.line([(96, k), (96, k + 18)], fill=(245, 210, 110), width=6)
+        d.line([(W - 96, k), (W - 96, k + 18)], fill=(245, 210, 110), width=6)
     img.save(path)
     return path
 
@@ -169,14 +240,14 @@ def add_sign_panel(name, loc, width, height, img_path, rot=(0, 0, 0), parent=Non
     root.rotation_euler = rot
     if parent:
         root.parent = parent
-    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, -0.018, 0), rotation=(math.pi / 2, 0, 0))
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0, -0.022, 0), rotation=(math.pi / 2, 0, 0))
     pl = bpy.context.active_object
     pl.name = name + "_Face"
     pl.scale = (width, height, 1.0)
     pl.data.materials.append(make_image_mat(name + "_Mat", img_path))
     pl.parent = root
     if backing_mat:
-        add_box(name + "_Back", (0, 0.018, 0), (width + 0.05, 0.04, height + 0.05), backing_mat, parent=root)
+        add_box(name + "_Back", (0, 0.022, 0), (width + 0.05, 0.04, height + 0.05), backing_mat, parent=root)
     return root
 
 
@@ -422,26 +493,26 @@ class ActorRig:
                     set_key(pv, "rotation_euler", frame - 1, interp="CONSTANT")
 
         presets = {
-            # Natural relaxed standing (NEVER stiff 45-degree A-pose!)
             "idle":         {"l_arm": (0.0, -0.04, 0.0),    "r_arm": (0.0, 0.04, 0.0),     "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "point":        {"l_arm": (-1.45, -0.06, 0.0),  "r_arm": (0.06, 0.04, 0.0),    "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "point_r":      {"l_arm": (0.06, -0.04, 0.0),   "r_arm": (-1.45, 0.06, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "hold_l":       {"l_arm": (-1.28, -0.06, 0.0),  "r_arm": (0.04, 0.04, 0.0),    "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "hold_r":       {"l_arm": (0.04, -0.04, 0.0),   "r_arm": (-1.28, 0.06, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "hold_bags":    {"l_arm": (-0.38, -0.14, 0.0),  "r_arm": (-0.38, 0.14, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "hold_both":    {"l_arm": (-1.30, 0.16, 0.0),   "r_arm": (-1.30, -0.16, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "point_l":      {"l_arm": (-1.40, -0.58, 0.0),  "r_arm": (-0.10, 0.08, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "point_r":      {"l_arm": (-0.10, -0.08, 0.0),  "r_arm": (-1.40, 0.58, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "hold_l":       {"l_arm": (-1.22, -0.06, 0.0),  "r_arm": (0.04, 0.04, 0.0),    "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "hold_r":       {"l_arm": (0.04, -0.04, 0.0),   "r_arm": (-1.22, 0.06, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "hold_bags":    {"l_arm": (-0.36, -0.14, 0.0),  "r_arm": (-0.36, 0.14, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "hold_both":    {"l_arm": (-1.28, 0.14, 0.0),   "r_arm": (-1.28, -0.14, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "carry_tower":  {"l_arm": (-1.42, 0.22, 0.0),   "r_arm": (-1.42, -0.22, 0.0),  "l_leg": (0.08, 0, 0),    "r_leg": (-0.08, 0, 0)},
-            "gesture_one":  {"l_arm": (-1.32, -0.22, 0.0),  "r_arm": (-0.15, 0.08, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "panic":        {"l_arm": (-2.05, -0.52, 0.0),  "r_arm": (-2.05, 0.52, 0.0),   "l_leg": (0.08, 0, 0),    "r_leg": (-0.08, 0, 0)},
-            # 25-degree outward shrug at waist/chest level so white sleeves NEVER clip Hero's head!
+            "gesture_one":  {"l_arm": (-1.30, -0.24, 0.0),  "r_arm": (-0.15, 0.08, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            # Wide shock pose (arms spread cleanly outward so white sleeves NEVER clip Hero's face!)
+            "panic":        {"l_arm": (-1.65, -0.68, 0.0),  "r_arm": (-1.65, 0.68, 0.0),   "l_leg": (0.06, 0, 0),    "r_leg": (-0.06, 0, 0)},
+            # 25-degree wide outward shrug at waist/chest level so sleeves NEVER clip Hero's head!
             "shrug_wide":   {"l_arm": (-0.42, -0.44, 0.0),  "r_arm": (-0.42, 0.44, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "explain":      {"l_arm": (-1.05, -0.28, 0.0),  "r_arm": (-1.05, 0.28, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "slap":         {"l_arm": (-0.55, 0.18, 0.0),   "r_arm": (-1.62, 0.04, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            # Seated GF poses: hips bent 90 degrees (-1.52 rad) so legs extend straight forward forming a clear lap!
+            "slap":         {"l_arm": (-0.45, 0.16, 0.0),   "r_arm": (-1.68, 0.04, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            # Seated GF poses: hips bent 90 deg (-1.52 rad) for a clear lap
             "sit_idle":     {"l_arm": (-0.65, 0.10, 0.0),   "r_arm": (-0.65, -0.10, 0.0),  "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
-            "sit_pay":      {"l_arm": (-0.55, 0.10, 0.0),   "r_arm": (-1.35, -0.05, 0.0),  "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
+            "sit_pay":      {"l_arm": (-0.55, 0.10, 0.0),   "r_arm": (-1.32, -0.05, 0.0),  "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
             "sit_confused": {"l_arm": (-0.85, -0.25, 0.0),  "r_arm": (-0.85, 0.25, 0.0),   "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
-            "sit_angry":    {"l_arm": (-2.10, -0.42, 0.0),  "r_arm": (-2.10, 0.42, 0.0),   "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
+            "sit_angry":    {"l_arm": (-1.95, -0.45, 0.0),  "r_arm": (-1.95, 0.45, 0.0),   "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
         }
         p = presets.get(style, presets["idle"])
         for k in ("l_arm", "r_arm", "l_leg", "r_leg"):
@@ -449,7 +520,6 @@ class ActorRig:
             if pv:
                 key_pose_loc_rot(pv, frame, rot=p[k], interp="BEZIER")
 
-        # Head stays 100% locked still (only deliberate Z yaw, zero X/Y pitch, zero wobble!)
         hp = self.pivots.get("head")
         if hp:
             key_pose_loc_rot(hp, frame, rot=(0.0, 0.0, head_yaw), interp="BEZIER")
@@ -472,52 +542,58 @@ class ActorRig:
 
 
 def build_fake_restaurant_living_room():
-    m_floor = make_mat("HardwoodFloor", (0.46, 0.27, 0.13), rough=0.32)
-    m_plank = make_mat("FloorGroove", (0.28, 0.15, 0.07), rough=0.55)
-    m_wall = make_mat("CreamWall", (0.94, 0.88, 0.76), rough=0.55)
-    m_wainscot = make_mat("WainscotWood", (0.34, 0.18, 0.09), rough=0.40)
-    m_trim = make_mat("CrownWhite", (0.97, 0.97, 0.98), rough=0.35)
-    m_burgundy = make_mat("RoyalBurgundy", (0.58, 0.06, 0.12), rough=0.65)
-    m_gold = make_mat("BrightGold", (0.96, 0.76, 0.16), rough=0.18, metallic=0.88)
-    m_cloth = make_mat("WhiteTablecloth", (0.98, 0.98, 0.99), rough=0.45)
-    m_white_chair = make_mat("WhiteDiningChair", (0.96, 0.96, 0.98), rough=0.32)
+    # Xenost-style polished indoor materials: glossy honey-oak floor, soft dusty pink walls (#D89A9A), crisp white trim & full ceiling!
+    m_floor = make_hardwood_plank_mat("HoneyOakPlanks")
+    m_wall = make_mat("DustyPinkWall", (0.68, 0.32, 0.32), rough=0.68, use_ao=True)  # Soft matte dusty pink #D89A9A
+    m_ceiling = make_mat("IndoorCeilingWhite", (0.96, 0.96, 0.97), rough=0.55, use_ao=True)
+    m_ceil_light = make_mat("CeilingPanelGlow", (1.0, 0.98, 0.94), rough=0.15, emit=3.2)
+    m_trim = make_mat("CrispWhiteTrim", (0.97, 0.97, 0.98), rough=0.35, use_ao=True)
+    m_burgundy = make_mat("RoyalBurgundy", (0.52, 0.05, 0.10), rough=0.65)
+    m_gold = make_mat("BrightGold", (0.96, 0.76, 0.16), rough=0.16, metallic=0.88)
+    m_cloth = make_mat("WhiteTablecloth", (0.98, 0.98, 0.99), rough=0.45, use_ao=True)
+    m_white_chair = make_mat("WhiteDiningChair", (0.96, 0.96, 0.98), rough=0.30, use_ao=True)
     m_velvet = make_mat("RedVelvet", (0.76, 0.08, 0.14), rough=0.55)
-    m_door = make_mat("FrontDoorWood", (0.42, 0.20, 0.09), rough=0.35)
+    m_door = make_mat("FrontDoorWood", (0.38, 0.18, 0.08), rough=0.35)
     m_win_sky = make_mat("SunnyWindowSky", (0.45, 0.80, 1.0), rough=0.10, emit=0.85)
     m_win_tree = make_mat("SunnyWindowTree", (0.18, 0.64, 0.22), rough=0.45, emit=0.35)
     m_counter = make_mat("KitchenCounter", (0.24, 0.26, 0.30), rough=0.30)
     m_marble = make_mat("MarbleTop", (0.92, 0.93, 0.95), rough=0.18)
 
-    # 1. Warm Oak Hardwood Floor with plank seams
-    add_box("LivingFloor", (0.0, 0.5, -0.05), (14.0, 14.0, 0.10), m_floor)
-    for px in (-4.5, -3.0, -1.5, 0.0, 1.5, 3.0, 4.5):
-        add_box(f"FloorSeam_{px}", (px, 0.5, 0.001), (0.025, 13.8, 0.005), m_plank)
+    # 1. Glossy Warm Honey-Oak Hardwood Plank Floor
+    add_box("LivingFloor", (0.0, 0.0, -0.05), (14.0, 14.0, 0.10), m_floor)
 
-    # 2. Living Room Back Wall (y = 3.8) + Left Wall (x = -4.2) + Right Wall (x = 4.2)
-    add_box("BackWall", (0.0, 3.95, 2.20), (9.2, 0.24, 4.40), m_wall)
-    add_box("BackWainscot", (0.0, 3.81, 0.52), (9.1, 0.08, 1.04), m_wainscot)
-    add_box("BackChairRail", (0.0, 3.79, 1.06), (9.15, 0.12, 0.08), m_trim)
-    add_box("BackCrown", (0.0, 3.78, 4.28), (9.2, 0.18, 0.20), m_trim)
+    # 2. Full Enclosed Living Room Walls (Back y=3.6, Left x=-4.0, Right x=3.35) + White Baseboards + White Crown Molding
+    add_box("BackWall", (0.0, 3.72, 2.20), (10.0, 0.24, 4.40), m_wall)
+    add_box("BackBaseboard", (0.0, 3.57, 0.09), (9.8, 0.06, 0.18), m_trim)
+    add_box("BackCrown", (0.0, 3.55, 4.24), (9.8, 0.14, 0.18), m_trim)
 
-    add_box("LeftWall", (-4.35, 0.5, 2.20), (0.24, 10.0, 4.40), m_wall)
-    add_box("LeftWainscot", (-4.21, 0.5, 0.52), (0.08, 9.8, 1.04), m_wainscot)
-    add_box("RightWall", (4.35, 0.5, 2.20), (0.24, 10.0, 4.40), m_wall)
-    add_box("RightWainscot", (4.21, 0.5, 0.52), (0.08, 9.8, 1.04), m_wainscot)
+    add_box("LeftWall", (-4.12, 0.0, 2.20), (0.24, 11.0, 4.40), m_wall)
+    add_box("LeftBaseboard", (-3.97, 0.0, 0.09), (0.06, 10.8, 0.18), m_trim)
+    add_box("LeftCrown", (-3.95, 0.0, 4.24), (0.14, 10.8, 0.18), m_trim)
 
-    # 3. Large Sunny Living Room Window on Left-Back Wall
-    add_box("WinFrame", (-2.45, 3.81, 2.35), (1.75, 0.10, 1.55), m_trim)
-    add_box("WinGlass", (-2.45, 3.82, 2.35), (1.55, 0.04, 1.35), m_win_sky)
-    add_sphere("WinTree", (-2.45, 3.81, 1.95), 0.45, m_win_tree, scale=(1.5, 0.1, 0.7))
-    add_box("WinMullionV", (-2.45, 3.78, 2.35), (0.06, 0.06, 1.38), m_trim)
-    add_box("WinMullionH", (-2.45, 3.78, 2.35), (1.58, 0.06, 0.06), m_trim)
-    add_box("CurtainL", (-3.38, 3.74, 2.35), (0.32, 0.14, 1.72), m_burgundy)
-    add_box("CurtainR", (-1.52, 3.74, 2.35), (0.32, 0.14, 1.72), m_burgundy)
+    add_box("RightWall", (3.47, 0.0, 2.20), (0.24, 11.0, 4.40), m_wall)
+    add_box("RightBaseboard", (3.32, 0.0, 0.09), (0.06, 10.8, 0.18), m_trim)
+    add_box("RightCrown", (3.30, 0.0, 4.24), (0.14, 10.8, 0.18), m_trim)
 
-    # 4. Kitchen Counter on Right-Back
-    add_box("KitchenBase", (1.95, 3.25, 0.50), (2.20, 0.85, 1.00), m_counter)
-    add_box("KitchenTop", (1.95, 3.25, 1.03), (2.32, 0.95, 0.08), m_marble)
+    # 3. SOLID WHITE INDOOR CEILING + Glowing Square Ceiling Light Panel (ZERO outdoor sky above indoor walls!)
+    add_box("IndoorCeiling", (-0.3, 0.0, 4.40), (11.0, 12.0, 0.16), m_ceiling)
+    add_box("CeilingLightFrame", (-0.35, 0.45, 4.30), (2.25, 2.25, 0.05), m_trim)
+    add_box("CeilingLightPanel", (-0.35, 0.45, 4.28), (2.05, 2.05, 0.03), m_ceil_light)
 
-    # 5. Gold-Framed "LE BROTHER 5-STAR VIP" Banner on Back Wall
+    # 4. Large Sunny Living Room Window on Left-Back Wall (framed cleanly with white trim & burgundy curtains)
+    add_box("WinFrame", (-2.25, 3.58, 2.35), (1.65, 0.10, 1.48), m_trim)
+    add_box("WinGlass", (-2.25, 3.59, 2.35), (1.46, 0.04, 1.28), m_win_sky)
+    add_sphere("WinTree", (-2.25, 3.58, 1.98), 0.42, m_win_tree, scale=(1.5, 0.1, 0.7))
+    add_box("WinMullionV", (-2.25, 3.55, 2.35), (0.06, 0.06, 1.32), m_trim)
+    add_box("WinMullionH", (-2.25, 3.55, 2.35), (1.48, 0.06, 0.06), m_trim)
+    add_box("CurtainL", (-3.12, 3.51, 2.35), (0.28, 0.14, 1.65), m_burgundy)
+    add_box("CurtainR", (-1.38, 3.51, 2.35), (0.28, 0.14, 1.65), m_burgundy)
+
+    # 5. Kitchen Counter on Right-Back
+    add_box("KitchenBase", (1.95, 3.05, 0.50), (2.00, 0.85, 1.00), m_counter)
+    add_box("KitchenTop", (1.95, 3.05, 1.03), (2.12, 0.95, 0.08), m_marble)
+
+    # 6. SINGLE Gold-Framed "LE BROTHER 5-STAR VIP" Banner cleanly mounted on Back Wall (zero overlap/doubling!)
     banner_png = render_sign_png(
         "fake_restaurant_banner.png",
         [("LE BROTHER", 110), ("5-STAR VIP", 132)],
@@ -526,53 +602,56 @@ def build_fake_restaurant_living_room():
         colors=[(255, 225, 95), (255, 255, 255)],
         size=(1024, 620),
     )
-    add_sign_panel("RestaurantBanner", (-0.15, 3.76, 2.65), 1.95, 1.15, banner_png, backing_mat=m_gold)
+    add_sign_panel("RestaurantBanner", (-0.15, 3.52, 2.65), 1.85, 1.08, banner_png, backing_mat=m_gold)
 
-    # 6. Front Door on Right Wall (x = 4.18, y = -0.35) with dark outdoor recess
-    m_exterior = make_mat("ExteriorLight", (0.55, 0.78, 0.96), rough=0.8, emit=0.55)
-    add_box("EntryJambL", (4.18, -0.92, 1.35), (0.16, 0.12, 2.70), m_trim)
-    add_box("EntryJambR", (4.18, 0.22, 1.35), (0.16, 0.12, 2.70), m_trim)
-    add_box("EntryHeader", (4.18, -0.35, 2.66), (0.16, 1.26, 0.14), m_trim)
-    add_box("EntryOutside", (4.26, -0.35, 1.32), (0.04, 1.00, 2.58), m_exterior)
+    # 7. Front Door on Right Wall (x = 3.34, y = -0.25) with crisp white doorframe
+    m_exterior = make_mat("ExteriorHall", (0.62, 0.82, 0.96), rough=0.8, emit=0.50)
+    add_box("EntryJambL", (3.32, -0.82, 1.35), (0.16, 0.12, 2.70), m_trim)
+    add_box("EntryJambR", (3.32, 0.32, 1.35), (0.16, 0.12, 2.70), m_trim)
+    add_box("EntryHeader", (3.32, -0.25, 2.66), (0.16, 1.26, 0.14), m_trim)
+    add_box("EntryOutside", (3.40, -0.25, 1.32), (0.04, 1.00, 2.58), m_exterior)
     door_pivot = bpy.data.objects.new("LivingDoorPivot", None)
     bpy.context.scene.collection.objects.link(door_pivot)
-    door_pivot.location = (4.16, 0.16, 0.0)
+    door_pivot.location = (3.30, 0.26, 0.0)
     add_box("LivingDoorMesh", (0.0, -0.50, 1.30), (0.08, 0.98, 2.58), m_door, parent=door_pivot)
     add_sphere("LivingDoorKnob", (-0.07, -0.86, 1.15), 0.055, m_gold, parent=door_pivot)
 
-    # 7. Ornate Red & Gold Rug in Center-Right aisle (x = 0.75, y = 0.15) that Brother TRIPS on!
-    rug = bpy.data.objects.new("TripRugRoot", None)
-    bpy.context.scene.collection.objects.link(rug)
-    rug.location = (0.75, 0.15, 0.008)
-    add_box("RugBorder", (0, 0, 0), (1.75, 2.35, 0.016), m_gold, parent=rug)
-    add_box("RugCenter", (0, 0, 0.004), (1.52, 2.10, 0.018), m_burgundy, parent=rug)
-    # Rolled trip-lip on the left-center edge of the rug (x = 0.35) where Brother's foot catches walking LEFT!
-    rug_lip = add_cyl("RugTripLip", (0.25, 0.15, 0.03), 0.035, 1.85, m_burgundy, rot=(math.pi / 2, 0, 0), verts=20)
+    # 8. Textured Red Rug with Stitched Gold/Cream Border in Center-Right aisle (x = 0.75, y = 0.20)
+    rug_png = render_rug_png("stitched_red_rug.png")
+    bpy.ops.mesh.primitive_plane_add(size=1.0, location=(0.75, 0.20, 0.012))
+    rug_pl = bpy.context.active_object
+    rug_pl.name = "StitchedRedRug"
+    rug_pl.scale = (1.72, 2.25, 1.0)
+    rug_pl.data.materials.append(make_image_mat("StitchedRugMat", rug_png, emit=0.05))
+    rug_lip = add_cyl("RugTripLip", (0.20, 0.20, 0.03), 0.035, 1.80, m_burgundy, rot=(math.pi / 2, 0, 0), verts=20)
 
-    # 8. VIP Round Dining Table (x = -1.25, y = 0.25) — COMPLETELY CLEAN TOP (NO pre-spawned gold cup/candle!)
+    # 9. VIP Round Dining Table (x = -0.85, y = 0.25) — 100% CLEAN BARE WHITE TABLECLOTH (NO early cup or plate!)
     table = bpy.data.objects.new("VipTableRoot", None)
     bpy.context.scene.collection.objects.link(table)
-    table.location = (-1.25, 0.25, 0.0)
-    add_cyl("TablePedestal", (0, 0, 0.42), 0.10, 0.84, m_gold, parent=table)
-    add_cyl("TableBase", (0, 0, 0.03), 0.42, 0.06, m_gold, parent=table)
-    add_cyl("TableTop", (0, 0, 0.86), 0.68, 0.08, m_cloth, verts=36, parent=table)
-    add_cyl("TableClothSkirt", (0, 0, 0.64), 0.67, 0.42, m_cloth, verts=36, parent=table)
-    add_cyl("TableGoldTrim", (0, 0, 0.83), 0.69, 0.03, m_gold, verts=36, parent=table)
-    add_cyl("DinnerPlate", (-0.34, 0.0, 0.91), 0.18, 0.022, m_trim, parent=table)
+    table.location = (-0.85, 0.25, 0.0)
+    add_cyl("TablePedestal", (0, 0, 0.42), 0.09, 0.84, m_gold, parent=table)
+    add_cyl("TableBase", (0, 0, 0.03), 0.38, 0.06, m_gold, parent=table)
+    add_cyl("TableTop", (0, 0, 0.86), 0.56, 0.08, m_cloth, verts=36, parent=table)
+    add_cyl("TableClothSkirt", (0, 0, 0.64), 0.55, 0.42, m_cloth, verts=36, parent=table)
+    add_cyl("TableGoldTrim", (0, 0, 0.83), 0.57, 0.03, m_gold, verts=36, parent=table)
 
-    # 9. Crisp WHITE Dining Chair on the LEFT side of the round table (x = -2.42, y = 0.25) so GF sits with a clear lap!
-    add_box("WhiteChairSeat", (-2.42, 0.25, 0.45), (0.58, 0.58, 0.09), m_white_chair)
-    add_box("WhiteChairBack", (-2.68, 0.25, 0.94), (0.09, 0.58, 0.92), m_white_chair)
-    add_box("WhiteChairRail", (-2.68, 0.25, 1.40), (0.11, 0.62, 0.08), m_gold)
-    for lx, ly in ((-2.64, 0.01), (-2.64, 0.49), (-2.18, 0.01), (-2.18, 0.49)):
-        add_cyl(f"ChairLeg_{lx}_{ly}", (lx, ly, 0.22), 0.032, 0.44, m_white_chair)
+    # 10. White Dining Chair angled 3/4 toward camera on LEFT of table (x = -1.78, y = 0.35, rot_z = +0.62) so GF's face & lap are BOTH clearly visible!
+    chair = bpy.data.objects.new("WhiteDiningChairRoot", None)
+    bpy.context.scene.collection.objects.link(chair)
+    chair.location = (-1.78, 0.35, 0.0)
+    chair.rotation_euler = (0.0, 0.0, -0.88)  # Chair seat opens toward front-right (+X, -Y)
+    add_box("WhiteChairSeat", (0, 0, 0.45), (0.56, 0.56, 0.09), m_white_chair, parent=chair)
+    add_box("WhiteChairBack", (0, 0.26, 0.94), (0.56, 0.09, 0.92), m_white_chair, parent=chair)
+    add_box("WhiteChairRail", (0, 0.26, 1.40), (0.60, 0.11, 0.08), m_gold, parent=chair)
+    for lx, ly in ((-0.23, -0.23), (-0.23, 0.23), (0.23, -0.23), (0.23, 0.23)):
+        add_cyl(f"ChairLeg_{lx}_{ly}", (lx, ly, 0.22), 0.032, 0.44, m_white_chair, parent=chair)
 
-    # 10. Gold Stanchion Posts + Red Velvet VIP Rope placed cleanly BEHIND the VIP table (NEVER clips GF or blocks camera!)
-    for si, (sx, sy) in enumerate([(-3.25, 1.85), (-0.85, 2.25)]):
+    # 11. Gold Stanchion Posts + Red Velvet VIP Rope cleanly BEHIND the VIP dining area (zero clipping!)
+    for si, (sx, sy) in enumerate([(-2.55, 1.85), (0.15, 2.05)]):
         add_cyl(f"StanchionBase_{si}", (sx, sy, 0.03), 0.18, 0.06, m_gold)
         add_cyl(f"StanchionPost_{si}", (sx, sy, 0.52), 0.035, 0.96, m_gold)
         add_sphere(f"StanchionBall_{si}", (sx, sy, 1.02), 0.065, m_gold)
-    add_cyl("VelvetRopeBack", (-2.05, 2.05, 0.84), 0.028, 2.45, m_velvet, rot=(0, math.pi / 2, 0.16))
+    add_cyl("VelvetRopeBack", (-1.20, 1.95, 0.84), 0.028, 2.72, m_velvet, rot=(0, math.pi / 2, 0.07))
 
     return {"door_pivot": door_pivot, "rug_lip": rug_lip, "table": table}
 
@@ -591,6 +670,7 @@ def build_props(hero, brother, gf):
     m_milk = make_mat("GroceryMilk", (0.96, 0.97, 1.0), rough=0.25)
     m_apple = make_mat("GroceryApple", (0.88, 0.10, 0.12), rough=0.25)
     m_white_paper = make_mat("BillPaperWhite", (0.98, 0.98, 0.99), rough=0.40)
+    m_sweat = make_mat("SweatDropBlue", (0.18, 0.72, 1.0), rough=0.08, emit=0.55)
 
     # 1. Empty Brown Paper Bag held by Hero walking OUT in S01
     empty_bag = bpy.data.objects.new("EmptyGroceryBag", None)
@@ -599,7 +679,7 @@ def build_props(hero, brother, gf):
     empty_bag.location = (0.0, -0.05, -0.14)
     add_box("EmptyBagMesh", (0, 0, 0), (0.28, 0.18, 0.36), m_bag, parent=empty_bag)
 
-    # 2. Readable White "VIP BILL: $5,000" Sign held in front of GF in S03-S04
+    # 2. Readable White "VIP BILL: $5,000" Sign held cleanly between Brother & GF in S03-S04
     bill_png = render_sign_png(
         "vip_bill_5000.png",
         [("VIP BILL:", 128), ("$5,000", 185)],
@@ -610,34 +690,33 @@ def build_props(hero, brother, gf):
     )
     vip_bill = bpy.data.objects.new("VipBillRoot", None)
     bpy.context.scene.collection.objects.link(vip_bill)
-    # Placed right in front of Brother's hands facing the camera cleanly in S03 & S04
-    vip_bill.location = (-0.70, -0.08, 1.32)
-    vip_bill.rotation_euler = (0.0, 0.0, 0.08)
-    add_sign_panel("VipBillPanel", (0, 0, 0), 0.72, 0.44, bill_png, parent=vip_bill, backing_mat=m_white_paper)
+    vip_bill.location = (-0.52, -0.05, 1.32)
+    vip_bill.rotation_euler = (0.0, 0.0, 0.05)
+    add_sign_panel("VipBillPanel", (0, 0, 0), 0.68, 0.42, bill_png, parent=vip_bill, backing_mat=m_white_paper)
 
-    # 3. Green Stack of Cash handed by seated GF to Brother in S03-S04!
+    # 3. Green Stack of Cash handed by seated GF in S03-S04
     cash_stack = bpy.data.objects.new("CashStackRoot", None)
     bpy.context.scene.collection.objects.link(cash_stack)
     cash_stack.parent = gf.hand_sockets["r_arm"]
     cash_stack.location = (0.0, -0.08, 0.02)
-    add_box("CashBills", (0, 0, 0), (0.30, 0.18, 0.13), m_cash, parent=cash_stack)
-    add_box("CashBand", (0, 0, 0), (0.07, 0.19, 0.14), m_gold, parent=cash_stack)
+    add_box("CashBills", (0, 0, 0), (0.28, 0.16, 0.12), m_cash, parent=cash_stack)
+    add_box("CashBand", (0, 0, 0), (0.06, 0.17, 0.13), m_gold, parent=cash_stack)
 
-    # 4. ONLY ONE Large Shiny Gold Trophy filled with Blue Water on the center of the table (S05-S14)!
+    # 4. ONLY ONE Large Shiny Gold Trophy with Blue Water (spawns in S05 on center of table at (-0.85, 0.25, 0.90)!)
     trophy = bpy.data.objects.new("GoldTrophyRoot", None)
     bpy.context.scene.collection.objects.link(trophy)
-    trophy.location = (-1.25, 0.25, 0.90)
-    add_cyl("TrophyBase", (0, 0, 0.05), 0.17, 0.10, m_gold, parent=trophy)
-    add_cyl("TrophyStem", (0, 0, 0.20), 0.055, 0.22, m_gold, parent=trophy)
-    add_cyl("TrophyCup", (0, 0, 0.44), 0.22, 0.32, m_gold, parent=trophy)
-    add_cyl("TrophyHandleL", (-0.23, 0, 0.44), 0.028, 0.22, m_gold, rot=(0, 0.35, 0), parent=trophy)
-    add_cyl("TrophyHandleR", (0.23, 0, 0.44), 0.028, 0.22, m_gold, rot=(0, -0.35, 0), parent=trophy)
-    add_cyl("TrophyWater", (0, 0, 0.59), 0.20, 0.05, m_water, parent=trophy)
+    trophy.location = (-0.85, 0.25, 0.90)
+    add_cyl("TrophyBase", (0, 0, 0.05), 0.16, 0.10, m_gold, parent=trophy)
+    add_cyl("TrophyStem", (0, 0, 0.20), 0.052, 0.22, m_gold, parent=trophy)
+    add_cyl("TrophyCup", (0, 0, 0.44), 0.21, 0.32, m_gold, parent=trophy)
+    add_cyl("TrophyHandleL", (-0.22, 0, 0.44), 0.026, 0.22, m_gold, rot=(0, 0.35, 0), parent=trophy)
+    add_cyl("TrophyHandleR", (0.22, 0, 0.44), 0.026, 0.22, m_gold, rot=(0, -0.35, 0), parent=trophy)
+    add_cyl("TrophyWater", (0, 0, 0.59), 0.19, 0.05, m_water, parent=trophy)
 
-    # 5. Giant Tower of 30 Burgers on a Silver Platter (Brother carries it LEFT toward table in S07!)
+    # 5. Giant Tower of 30 Burgers on a Silver Platter (S07)
     burger_tower = bpy.data.objects.new("BurgerTowerRoot", None)
     bpy.context.scene.collection.objects.link(burger_tower)
-    add_cyl("SilverPlatter", (0, 0, 0.02), 0.40, 0.04, m_silver, verts=32, parent=burger_tower)
+    add_cyl("SilverPlatter", (0, 0, 0.02), 0.38, 0.04, m_silver, verts=32, parent=burger_tower)
 
     def make_single_burger(name, loc, parent=None, scale_val=1.0):
         b = bpy.data.objects.new(name, None)
@@ -646,52 +725,65 @@ def build_props(hero, brother, gf):
         b.scale = (scale_val, scale_val, scale_val)
         if parent:
             b.parent = parent
-        add_cyl(name + "_Bot", (0, 0, 0.02), 0.125, 0.035, m_bun, verts=18, parent=b)
-        add_cyl(name + "_Pat", (0, 0, 0.045), 0.13, 0.03, m_patty, verts=18, parent=b)
-        add_box(name + "_Chz", (0, 0, 0.065), (0.20, 0.20, 0.015), m_cheese, rot=(0, 0, 0.4), parent=b)
-        add_cyl(name + "_Let", (0, 0, 0.078), 0.135, 0.016, m_lettuce, verts=14, parent=b)
-        add_sphere(name + "_Top", (0, 0, 0.09), 0.125, m_bun, scale=(1.0, 1.0, 0.55), parent=b)
+        add_cyl(name + "_Bot", (0, 0, 0.02), 0.12, 0.034, m_bun, verts=18, parent=b)
+        add_cyl(name + "_Pat", (0, 0, 0.044), 0.125, 0.028, m_patty, verts=18, parent=b)
+        add_box(name + "_Chz", (0, 0, 0.064), (0.19, 0.19, 0.014), m_cheese, rot=(0, 0, 0.4), parent=b)
+        add_cyl(name + "_Let", (0, 0, 0.076), 0.13, 0.015, m_lettuce, verts=14, parent=b)
+        add_sphere(name + "_Top", (0, 0, 0.088), 0.12, m_bun, scale=(1.0, 1.0, 0.55), parent=b)
         return b
 
-    cols = [(-0.13, -0.08), (0.13, -0.08), (0.0, 0.13)]
+    cols = [(-0.12, -0.07), (0.12, -0.07), (0.0, 0.12)]
     for ci, (cx, cy) in enumerate(cols):
         for layer in range(10):
-            make_single_burger(f"TowerBurger_{ci}_{layer}", (cx, cy, 0.04 + layer * 0.11), parent=burger_tower, scale_val=0.86)
+            make_single_burger(f"TowerBurger_{ci}_{layer}", (cx, cy, 0.04 + layer * 0.105), parent=burger_tower, scale_val=0.84)
 
-    # 30 Loose Flying Burgers (fly FORWARD in S08, land messily on GF's LAP & chair in S09!)
-    flying_burgers = [make_single_burger(f"FlyBurger_{i}", (-2.10, 0.25, 0.65), scale_val=0.92) for i in range(30)]
+    # 30 Loose Flying Burgers (fly FORWARD in S08, land messily on GF's LAP & white chair in S09!)
+    flying_burgers = [make_single_burger(f"FlyBurger_{i}", (-1.65, 0.25, 0.65), scale_val=0.88) for i in range(30)]
 
-    # 6. Two Full Brown Paper Grocery Bags held by Hero in S10-S12 (with baguette, milk, carrot, apple sticking out!)
+    # 6. Two Full Brown Paper Grocery Bags held by Hero in S10-S12
     bag_l = bpy.data.objects.new("GroceryBagL", None)
     bpy.context.scene.collection.objects.link(bag_l)
     bag_l.parent = hero.hand_sockets["l_arm"]
     bag_l.location = (0.0, -0.06, -0.15)
-    add_box("BagMeshL", (0, 0, 0), (0.30, 0.24, 0.40), m_bag, parent=bag_l)
-    add_cyl("BaguetteL", (-0.07, 0, 0.28), 0.045, 0.34, m_bun, rot=(0.15, -0.18, 0), parent=bag_l)
-    add_sphere("AppleL", (0.07, 0.03, 0.23), 0.075, m_apple, parent=bag_l)
+    add_box("BagMeshL", (0, 0, 0), (0.28, 0.22, 0.38), m_bag, parent=bag_l)
+    add_cyl("BaguetteL", (-0.06, 0, 0.27), 0.042, 0.32, m_bun, rot=(0.15, -0.18, 0), parent=bag_l)
+    add_sphere("AppleL", (0.06, 0.03, 0.22), 0.07, m_apple, parent=bag_l)
 
     bag_r = bpy.data.objects.new("GroceryBagR", None)
     bpy.context.scene.collection.objects.link(bag_r)
     bag_r.parent = hero.hand_sockets["r_arm"]
     bag_r.location = (0.0, -0.06, -0.15)
-    add_box("BagMeshR", (0, 0, 0), (0.30, 0.24, 0.40), m_bag, parent=bag_r)
-    add_box("MilkCartonR", (-0.06, 0, 0.25), (0.11, 0.11, 0.26), m_milk, parent=bag_r)
-    add_cyl("CarrotR", (0.07, -0.02, 0.27), 0.038, 0.26, m_carrot, rot=(-0.2, 0.12, 0), parent=bag_r)
+    add_box("BagMeshR", (0, 0, 0), (0.28, 0.22, 0.38), m_bag, parent=bag_r)
+    add_box("MilkCartonR", (-0.05, 0, 0.24), (0.10, 0.10, 0.24), m_milk, parent=bag_r)
+    add_cyl("CarrotR", (0.06, -0.02, 0.26), 0.035, 0.24, m_carrot, rot=(-0.2, 0.12, 0), parent=bag_r)
 
-    # 7. GIANT Yellow "1 STAR" Badge slapped onto Hero's Forehead (offset +0.03 forward of head/hair so ZERO clipping!)
+    # 7. GIANT Yellow "1 STAR" Forehead Badge — GUARANTEED exact forehead placement via Hero world-height!
+    #    Parented directly to hero.pivots["head"] and placed at world z = 1.66 (upper forehead) & y = face_front - 0.035!
     star_png = render_star_badge_png("one_star_badge.png", size=(1024, 512))
     bpy.context.view_layer.update()
-    h_mn, h_mx = world_bbox(hero.pivots["head"])
-    hp_w = hero.pivots["head"].matrix_world.translation
-    # Front-most surface of Hero's head/hair is at h_mn.y (facing -Y); offset 0.035 further forward toward -Y!
-    forehead_y = (h_mn.y - hp_w.y) - 0.035
-    forehead_z = (h_mn.z - hp_w.z) + 0.64 * (h_mx.z - h_mn.z)
+    face_front_y = -0.22
+    for fv in hero.face_map.values():
+        fobj = fv[0] if isinstance(fv, (list, tuple)) else fv
+        if fobj and fobj.type == "MESH" and len(fobj.data.vertices) > 0:
+            ys = [(fobj.matrix_world @ v.co).y for v in fobj.data.vertices]
+            face_front_y = min(ys)
+            break
+    # Offset +0.035 forward of forehead/hair so it NEVER clips or disappears!
+    target_forehead_world = Vector((0.0, face_front_y - 0.045, hero.height * 0.90))
+    hp = hero.pivots.get("head") or hero.root
     star_sticker = bpy.data.objects.new("OneStarSticker", None)
     bpy.context.scene.collection.objects.link(star_sticker)
-    star_sticker.parent = hero.pivots["head"]
-    star_sticker.location = (0.0, forehead_y, forehead_z)
+    star_sticker.parent = hp
+    star_sticker.location = hp.matrix_world.inverted() @ target_forehead_world
     m_yellow_back = make_mat("StickerYellowBack", (1.0, 0.88, 0.08), rough=0.35)
     add_sign_panel("StarStickerFace", (0, 0, 0), 0.44, 0.22, star_png, parent=star_sticker, backing_mat=m_yellow_back)
+
+    # 8. Cartoon Blue Sweat Drop attached beside Hero's temple for shocked/sad reaction beats!
+    sweat_drop = bpy.data.objects.new("HeroSweatDrop", None)
+    bpy.context.scene.collection.objects.link(sweat_drop)
+    sweat_drop.parent = hp
+    sweat_drop.location = hp.matrix_world.inverted() @ Vector((0.26, face_front_y - 0.02, hero.height * 0.86))
+    add_sphere("SweatDropMesh", (0, 0, 0), 0.045, m_sweat, scale=(0.75, 0.75, 1.45), parent=sweat_drop)
 
     return {
         "empty_bag": empty_bag,
@@ -703,6 +795,7 @@ def build_props(hero, brother, gf):
         "bag_l": bag_l,
         "bag_r": bag_r,
         "star_sticker": star_sticker,
+        "sweat_drop": sweat_drop,
     }
 
 
@@ -714,217 +807,234 @@ def setup_lighting_and_render(cfg):
     sc.render.resolution_percentage = 100
     sc.render.fps = int(cfg.get("fps", 30))
     sc.render.image_settings.file_format = "PNG"
+    sc.render.use_motion_blur = False
 
-    # Neutral bright Roblox color grading (0.0 exposure, zero blue tint!)
-    sc.view_settings.view_transform = "Standard"
-    sc.view_settings.look = "None"
-    sc.view_settings.exposure = 0.0
+    # AgX / Filmic Medium High Contrast color grading (Xenost punchy look!)
+    for vt, lk in (("AgX", "AgX - Medium High Contrast"), ("Filmic", "Medium High Contrast"), ("Standard", "None")):
+        try:
+            sc.view_settings.view_transform = vt
+            sc.view_settings.look = lk
+            break
+        except Exception:
+            continue
+    sc.view_settings.exposure = 0.08
 
     sc.eevee.taa_render_samples = int(cfg.get("samples", 16))
+    if hasattr(sc.eevee, "use_gtao"):
+        sc.eevee.use_gtao = True
+        sc.eevee.gtao_distance = 0.8
+        sc.eevee.gtao_factor = 1.2
+    if hasattr(sc.eevee, "use_shadows"):
+        sc.eevee.use_shadows = True
+    if hasattr(sc.eevee, "use_soft_shadows"):
+        sc.eevee.use_soft_shadows = True
     if hasattr(sc.eevee, "use_raytracing"):
         sc.eevee.use_raytracing = False
     if hasattr(sc.eevee, "use_volumetric_shadows"):
         sc.eevee.use_volumetric_shadows = False
     if hasattr(sc.eevee, "shadow_resolution_scale"):
-        sc.eevee.shadow_resolution_scale = 0.5
+        sc.eevee.shadow_resolution_scale = 0.75
 
-    world = bpy.data.worlds.new("NeutralBrightWorld")
+    # Clean neutral indoor ambient world (ceiling encloses room completely!)
+    world = bpy.data.worlds.new("IndoorWarmWorld")
     sc.world = world
     world.use_nodes = True
-    nt = world.node_tree
-    nt.nodes.clear()
-    out = nt.nodes.new("ShaderNodeOutputWorld")
-    mix = nt.nodes.new("ShaderNodeMixShader")
-    lp = nt.nodes.new("ShaderNodeLightPath")
-    bg_lit = nt.nodes.new("ShaderNodeBackground")
-    bg_lit.inputs[0].default_value = (1.0, 0.99, 0.97, 1.0)
-    bg_lit.inputs[1].default_value = 0.65
-    bg_cam = nt.nodes.new("ShaderNodeBackground")
-    bg_cam.inputs[0].default_value = (0.35, 0.72, 1.0, 1.0)
-    bg_cam.inputs[1].default_value = 0.90
-    nt.links.new(lp.outputs["Is Camera Ray"], mix.inputs["Fac"])
-    nt.links.new(bg_lit.outputs["Background"], mix.inputs[1])
-    nt.links.new(bg_cam.outputs["Background"], mix.inputs[2])
-    nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
+    bg = world.node_tree.nodes.get("Background")
+    if bg:
+        bg.inputs[0].default_value = (1.0, 0.97, 0.93, 1.0)
+        bg.inputs[1].default_value = 0.38
 
-    sun_data = bpy.data.lights.new("SunKey", type="SUN")
-    sun_data.energy = 2.15
-    sun_data.color = (1.0, 0.96, 0.90)
-    sun_obj = bpy.data.objects.new("SunKey", sun_data)
-    sc.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (0.68, 0.25, -0.52)
+    # Warm Overhead Area Light right under the glowing ceiling light panel (casts grounded soft shadows!)
+    ceil_data = bpy.data.lights.new("CeilingAreaKey", type="AREA")
+    ceil_data.energy = 195
+    ceil_data.size = 2.4
+    ceil_data.color = (1.0, 0.95, 0.88)
+    ceil_obj = bpy.data.objects.new("CeilingAreaKey", ceil_data)
+    sc.collection.objects.link(ceil_obj)
+    ceil_obj.location = (-0.25, 0.35, 4.15)
+    ceil_obj.rotation_euler = (0.0, 0.0, 0.0)
 
+    # Warm Front-Left Fill Area Light so faces pop cleanly without harsh shadows
     fill_data = bpy.data.lights.new("FrontFill", type="AREA")
-    fill_data.energy = 38
-    fill_data.size = 5.0
-    fill_data.color = (1.0, 0.99, 0.98)
+    fill_data.energy = 68
+    fill_data.size = 4.2
+    fill_data.color = (1.0, 0.98, 0.95)
     fill_obj = bpy.data.objects.new("FrontFill", fill_data)
     sc.collection.objects.link(fill_obj)
-    fill_obj.location = (0.2, -3.6, 2.7)
-    fill_obj.rotation_euler = (0.55, 0.0, 0.0)
+    fill_obj.location = (-0.4, -3.2, 2.4)
+    fill_obj.rotation_euler = (1.05, 0.0, 0.0)
+
+    # Subtle angled Sun through the window for crisp specular highlights on the honey-oak floor & gold trophy!
+    sun_data = bpy.data.lights.new("WindowSun", type="SUN")
+    sun_data.energy = 0.85
+    sun_data.color = (1.0, 0.95, 0.85)
+    sun_obj = bpy.data.objects.new("WindowSun", sun_data)
+    sc.collection.objects.link(sun_obj)
+    sun_obj.rotation_euler = (0.78, 0.20, -0.45)
 
 
 def build_camera():
     sc = bpy.context.scene
+    # CamRig Empty handles TRACK_TO; child MainCam applies clean Dutch tilt Z-roll!
+    rig = bpy.data.objects.new("CamRig", None)
+    sc.collection.objects.link(rig)
+
     cdata = bpy.data.cameras.new("MainCam")
     cdata.clip_start = 0.05
     cdata.clip_end = 100.0
     cam = bpy.data.objects.new("MainCam", cdata)
     sc.collection.objects.link(cam)
+    cam.parent = rig
+    cam.location = (0.0, 0.0, 0.0)
+    cam.rotation_euler = (0.0, 0.0, 0.0)
     sc.camera = cam
 
     tgt = bpy.data.objects.new("CamTarget", None)
     sc.collection.objects.link(tgt)
-    con = cam.constraints.new(type="TRACK_TO")
+    con = rig.constraints.new(type="TRACK_TO")
     con.target = tgt
     con.track_axis = "TRACK_NEGATIVE_Z"
     con.up_axis = "UP_Y"
-    return cam, cdata, tgt
+    return rig, cam, cdata, tgt
 
 
-def animate_episode(hero, brother, gf, world_objs, props, cam, cdata, tgt):
+def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt):
     # Hide all transient props at frame 1
-    for obj in [props["empty_bag"], props["vip_bill"], props["cash_stack"], props["trophy"], props["burger_tower"], props["bag_l"], props["bag_r"], props["star_sticker"]] + props["flying_burgers"]:
+    for obj in [props["empty_bag"], props["vip_bill"], props["cash_stack"], props["trophy"], props["burger_tower"], props["bag_l"], props["bag_r"], props["star_sticker"], props["sweat_drop"]] + props["flying_burgers"]:
         key_pose_loc_rot(obj, 1, scale=(0.001, 0.001, 0.001), interp="CONSTANT")
     key_pose_loc_rot(world_objs["door_pivot"], 1, rot=(0, 0, 0), interp="CONSTANT")
-    key_pose_loc_rot(world_objs["rug_lip"], 1, loc=(0.25, 0.15, 0.03), rot=(math.pi / 2, 0, 0), interp="CONSTANT")
+    key_pose_loc_rot(world_objs["rug_lip"], 1, loc=(0.20, 0.20, 0.03), rot=(math.pi / 2, 0, 0), interp="CONSTANT")
 
-    # Seated GF constant coordinates on the white dining chair (left of table, facing right +X toward table!)
-    GF_SEAT_LOC = (-2.34, 0.25, -0.18)
-    GF_SEAT_ROT = math.pi / 2  # Faces +X (right toward round table & Brother)
+    # Seated GF on White Dining Chair angled 3/4 TOWARD CAMERA (rot_z = +0.68) so her front face & clear lap are BOTH 100% visible!
+    GF_SEAT_LOC = (-1.70, 0.30, -0.18)
+    GF_SEAT_ROT = 0.68  # 3/4 front-right facing table AND camera!
 
-    # ---------- 14 AUDIO-SYNCED SCENES (ALL 8 USER REQUIREMENTS LOCKED IN) ----------
+    # ---------- 14 AUDIO-SYNCED SCENES (ALL 10 REQUIREMENTS LOCKED IN) ----------
 
-    # 1. S01 (0.00 - 3.20s): Open front door 90 deg, Hero walks OUT (back facing camera) carrying empty brown bag,
-    #    while Brother is visible inside living room setting up the red velvet ropes & LE BROTHER 5-STAR VIP sign!
+    # 1. S01 (0.00 - 3.20s): Tighter shot — Hero walking OUT open door (back facing camera) carrying empty brown bag,
+    #    while Brother stands inside living room setting up the red velvet ropes & LE BROTHER 5-STAR VIP banner!
     key_pose_loc_rot(world_objs["door_pivot"], sec(0.0), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(2.85), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(3.15), rot=(0, 0, 0), interp="BEZIER")
     pop_visible(props["empty_bag"], sec(0.0), frame_off=sec(3.20), target_scale=(1, 1, 1))
-    hero.walk(sec(0.0), sec(2.80), (2.25, -0.35, 0.0), (4.55, -0.35, 0.0), rot_z=2.15, keep_arms=True)
+    hero.walk(sec(0.0), sec(2.80), (1.35, -0.25, 0.0), (3.45, -0.25, 0.0), rot_z=2.20, keep_arms=True)
     hero.pose(sec(0.0), "hold_r", head_yaw=0.0, snap=False)
-    hero.place(sec(3.10), (7.0, -0.35, 0.0), rot_z=2.15)
-    brother.place(sec(0.0), (-0.45, 1.55, 0.0), rot_z=-0.35)
-    brother.pose(sec(0.0), "explain", head_yaw=0.12, snap=False)
-    gf.place(sec(0.0), (7.5, -2.5, 0.0), rot_z=0.0)
+    hero.place(sec(3.10), (6.5, -0.25, 0.0), rot_z=2.20)
+    brother.place(sec(0.0), (0.05, 1.55, 0.0), rot_z=-0.25)
+    brother.pose(sec(0.0), "explain", head_yaw=0.0, snap=False)
+    gf.place(sec(0.0), (6.5, -2.5, 0.0), rot_z=0.0)
     gf.pose(sec(0.0), "idle", snap=False)
 
-    # 2. S02 (3.20 - 5.92s): GF SITTING in white dining chair facing right toward table (clear lap, zero rope clipping!)
+    # 2. S02 (3.20 - 5.92s): Seated GF in white dining chair facing 3/4 right toward CLEAN empty white round table!
     gf.place(sec(3.20), GF_SEAT_LOC, rot_z=GF_SEAT_ROT)
-    gf.pose(sec(3.25), "sit_idle", head_yaw=-0.18)
-    brother.place(sec(3.20), (-0.05, 0.25, 0.0), rot_z=-0.65)
-    brother.pose(sec(3.25), "gesture_one", head_yaw=-0.10)
+    gf.pose(sec(3.25), "sit_idle", head_yaw=-0.10)
+    brother.place(sec(3.20), (0.12, 0.25, 0.0), rot_z=-0.52)
+    brother.pose(sec(3.25), "gesture_one", head_yaw=0.0)
 
-    # 3. S03 & S04 (5.92 - 8.46s): Brother holds readable "VIP BILL: $5,000" sign in front of seated GF, GF hands him green cash stack!
+    # 3. S03 & S04 (5.92 - 8.46s): Brother holds readable "VIP BILL: $5,000" sign, GF hands him green cash stack (BOTH fully inside frame!)
     gf.place(sec(5.92), GF_SEAT_LOC, rot_z=GF_SEAT_ROT)
-    gf.pose(sec(5.96), "sit_pay", head_yaw=-0.15)
-    brother.place(sec(5.92), (-0.05, 0.25, 0.0), rot_z=-0.75)
-    brother.pose(sec(5.96), "hold_l", head_yaw=-0.12)
+    gf.pose(sec(5.96), "sit_pay", head_yaw=-0.08)
+    brother.place(sec(5.92), (0.12, 0.25, 0.0), rot_z=-0.55)
+    brother.pose(sec(5.96), "hold_l", head_yaw=0.0)
     pop_visible(props["vip_bill"], sec(5.96), frame_off=sec(8.46), target_scale=(1, 1, 1))
     pop_visible(props["cash_stack"], sec(5.96), frame_off=sec(8.46), target_scale=(1, 1, 1))
 
-    # 4. S05 & S06 (8.46 - 12.26s): ONLY ONE large shiny gold trophy with blue water on center of table!
-    #    Wide framing in S06 keeps BOTH seated GF (confused) & Brother (gesturing proudly with one arm) fully inside frame!
+    # 4. S05 & S06 (8.46 - 12.26s): ONLY ONE big gold trophy with blue water spawns on center of table!
+    #    BOTH seated GF (confused) and Brother (gesturing proudly) stay cleanly inside frame!
     gf.place(sec(8.46), GF_SEAT_LOC, rot_z=GF_SEAT_ROT)
-    gf.pose(sec(8.50), "sit_confused", head_yaw=-0.15)
-    brother.place(sec(8.46), (-0.05, 0.25, 0.0), rot_z=-0.65)
-    brother.pose(sec(8.50), "hold_both", head_yaw=-0.10)
+    gf.pose(sec(8.50), "sit_confused", head_yaw=-0.08)
+    brother.place(sec(8.46), (0.12, 0.25, 0.0), rot_z=-0.52)
+    brother.pose(sec(8.50), "hold_both", head_yaw=0.0)
     pop_visible(props["trophy"], sec(8.50), target_scale=(1, 1, 1))
-    key_pose_loc_rot(props["trophy"], sec(8.50), loc=(-0.60, 0.25, 1.02), rot=(0, 0, 0), interp="BEZIER")
-    key_pose_loc_rot(props["trophy"], sec(9.85), loc=(-1.25, 0.25, 0.90), rot=(0, 0, 0), interp="BEZIER")
-    # S06 proud gesture with one arm
-    brother.pose(sec(10.68), "gesture_one", head_yaw=-0.12)
+    key_pose_loc_rot(props["trophy"], sec(8.50), loc=(-0.45, 0.25, 1.00), rot=(0, 0, 0), interp="BEZIER")
+    key_pose_loc_rot(props["trophy"], sec(9.65), loc=(-0.85, 0.25, 0.90), rot=(0, 0, 0), interp="BEZIER")
+    brother.pose(sec(10.68), "gesture_one", head_yaw=0.0)
 
-    # 5. S07 (12.26 - 14.65s): Table & seated GF stay visible on LEFT; Brother walks LEFT toward table holding 30-burger tower in front of chest!
+    # 5. S07 (12.26 - 14.65s): Table & seated GF visible on LEFT; Brother walks LEFT holding 30-burger tower in front of chest!
     gf.place(sec(12.26), GF_SEAT_LOC, rot_z=GF_SEAT_ROT)
-    gf.pose(sec(12.30), "sit_confused", head_yaw=-0.10)
+    gf.pose(sec(12.30), "sit_confused", head_yaw=-0.08)
     pop_visible(props["burger_tower"], sec(12.30), frame_off=sec(15.20), target_scale=(1, 1, 1))
-    # Brother walks LEFT (x = 2.05 -> 0.55) facing -X (rot_z = -math.pi / 2)
-    brother.walk(sec(12.26), sec(14.60), (2.05, 0.25, 0.0), (0.55, 0.25, 0.0), rot_z=-math.pi / 2, keep_arms=True)
+    brother.walk(sec(12.26), sec(14.60), (1.85, 0.25, 0.0), (0.45, 0.25, 0.0), rot_z=-math.pi / 2, keep_arms=True)
     brother.pose(sec(12.30), "carry_tower", head_yaw=0.0)
     for f in range(sec(12.26), sec(14.65), 4):
         t = (f - sec(12.26)) / max(1, sec(14.60) - sec(12.26))
-        bx = 2.05 + (0.55 - 2.05) * t - 0.52  # Directly in front of Brother's chest along -X!
-        key_pose_loc_rot(props["burger_tower"], f, loc=(bx, 0.25, 1.02), rot=(0, 0, -math.pi / 2), interp="LINEAR")
+        bx = 1.85 + (0.45 - 1.85) * t - 0.50
+        key_pose_loc_rot(props["burger_tower"], f, loc=(bx, 0.25, 1.00), rot=(0, 0, -math.pi / 2), interp="LINEAR")
 
-    # 5. S08 (14.65 - 16.50s): Brother trips FORWARD (leftward) on red rug edge while all 30 burgers fly FORWARD toward seated GF!
-    key_pose_loc_rot(world_objs["rug_lip"], sec(14.65), loc=(0.25, 0.15, 0.03), rot=(math.pi / 2, 0, 0), interp="BEZIER")
-    key_pose_loc_rot(world_objs["rug_lip"], sec(15.10), loc=(0.05, 0.15, 0.15), rot=(math.pi / 2, 0.35, 0.20), interp="BEZIER")
-    brother.place(sec(14.65), (0.55, 0.25, 0.0), rot_z=-math.pi / 2, lean_x=0.05)
-    brother.place(sec(15.20), (0.25, 0.25, 0.04), rot_z=-math.pi / 2, lean_x=0.62, interp="BEZIER")
-    brother.place(sec(16.20), (0.10, 0.25, 0.0), rot_z=-math.pi / 2, lean_x=0.72, interp="BEZIER")
+    # 5. S08 (14.65 - 16.50s): Brother trips FORWARD on red rug while 30 burgers fly FORWARD toward seated GF (+ 4-frame shake!)
+    key_pose_loc_rot(world_objs["rug_lip"], sec(14.65), loc=(0.20, 0.20, 0.03), rot=(math.pi / 2, 0, 0), interp="BEZIER")
+    key_pose_loc_rot(world_objs["rug_lip"], sec(15.10), loc=(0.02, 0.20, 0.15), rot=(math.pi / 2, 0.35, 0.20), interp="BEZIER")
+    brother.place(sec(14.65), (0.45, 0.25, 0.0), rot_z=-math.pi / 2, lean_x=0.05)
+    brother.place(sec(15.20), (0.18, 0.25, 0.04), rot_z=-math.pi / 2, lean_x=0.60, interp="BEZIER")
+    brother.place(sec(16.20), (0.05, 0.25, 0.0), rot_z=-math.pi / 2, lean_x=0.68, interp="BEZIER")
     brother.pose(sec(14.70), "panic", head_yaw=0.0)
-    key_pose_loc_rot(props["burger_tower"], sec(14.65), loc=(0.03, 0.25, 1.02), rot=(0, 0, -math.pi / 2), interp="BEZIER")
-    key_pose_loc_rot(props["burger_tower"], sec(15.18), loc=(-0.25, 0.25, 1.18), rot=(0, -0.55, -math.pi / 2), interp="BEZIER")
+    key_pose_loc_rot(props["burger_tower"], sec(14.65), loc=(-0.05, 0.25, 1.00), rot=(0, 0, -math.pi / 2), interp="BEZIER")
+    key_pose_loc_rot(props["burger_tower"], sec(15.18), loc=(-0.32, 0.25, 1.15), rot=(0, -0.55, -math.pi / 2), interp="BEZIER")
 
-    # 30 burgers launch FORWARD (from x = -0.25 across room -> GF's LAP & chair at x = -2.28..-1.82!)
-    # Preview frame S08 is 472 (15.70s) -> mid-flight clearly arcing in front of Brother between x = -0.6 and -1.7!
     rng_b = random.Random(42)
     for i, fb in enumerate(props["flying_burgers"]):
         f_launch = sec(15.20) + (i % 5)
         f_mid = sec(15.70) + (i % 4)
         f_land = sec(16.45) + (i % 6)
         pop_visible(fb, f_launch, target_scale=(1, 1, 1))
-        sx = -0.25 + rng_b.uniform(-0.15, 0.15)
-        sy = 0.25 + rng_b.uniform(-0.16, 0.16)
-        sz = 1.15 + (i % 8) * 0.08
-        # Mid-flight arc strictly FORWARD of Brother (x in -1.55..-0.55)
-        mx = -1.05 + rng_b.uniform(-0.48, 0.45)
-        my = 0.22 + rng_b.uniform(-0.25, 0.25)
-        mz = 1.55 + rng_b.uniform(-0.22, 0.42)
-        # Land messily directly on GF's LAP & white chair (x in -2.32..-1.85, y in 0.02..0.48, z in 0.54..1.05 — NOT on table!)
-        lx = -2.08 + rng_b.uniform(-0.24, 0.22)
-        ly = 0.25 + rng_b.uniform(-0.22, 0.22)
-        lz = 0.56 + (i // 6) * 0.105
+        sx = -0.28 + rng_b.uniform(-0.14, 0.14)
+        sy = 0.25 + rng_b.uniform(-0.15, 0.15)
+        sz = 1.12 + (i % 8) * 0.08
+        mx = -0.95 + rng_b.uniform(-0.42, 0.38)
+        my = 0.24 + rng_b.uniform(-0.22, 0.22)
+        mz = 1.52 + rng_b.uniform(-0.20, 0.38)
+        # Land messily directly on GF's LAP & white chair (x in -1.78..-1.38, y in 0.02..0.46, z in 0.56..1.05)
+        lx = -1.58 + rng_b.uniform(-0.20, 0.20)
+        ly = 0.24 + rng_b.uniform(-0.20, 0.20)
+        lz = 0.56 + (i // 6) * 0.10
         key_pose_loc_rot(fb, f_launch, loc=(sx, sy, sz), rot=(0, 0, 0), interp="BEZIER")
         key_pose_loc_rot(fb, f_mid, loc=(mx, my, mz), rot=(rng_b.uniform(-2, 2), rng_b.uniform(-2, 2), rng_b.uniform(-2, 2)), interp="BEZIER")
         key_pose_loc_rot(fb, f_land, loc=(lx, ly, lz), rot=(rng_b.uniform(-0.30, 0.30), rng_b.uniform(-0.30, 0.30), rng_b.uniform(0, 6.28)), interp="BEZIER")
 
-    # 5. S09 (16.50 - 19.20s): Burgers piled messily on GF's LAP & chair while GF raises hands in anger!
+    # 5. S09 (16.50 - 19.20s): Burgers piled messily on GF's LAP & chair while GF raises hands in anger (ZERO wall-sign glitch!)
     gf.place(sec(16.50), GF_SEAT_LOC, rot_z=GF_SEAT_ROT)
-    gf.pose(sec(16.55), "sit_angry", head_yaw=-0.12)
+    gf.pose(sec(16.55), "sit_angry", head_yaw=-0.08)
 
-    # 6. S10 (19.20 - 21.08s): Open front door 90 deg, Hero walks IN facing LEFT (-math.pi/2) holding TWO full grocery bags!
+    # 6. S10 (19.20 - 21.08s): Open front door, Hero walks IN facing LEFT holding 2 full grocery bags
     key_pose_loc_rot(world_objs["door_pivot"], sec(19.20), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(20.75), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(21.05), rot=(0, 0, 0), interp="BEZIER")
-    hero.walk(sec(19.20), sec(20.85), (3.85, -0.35, 0.0), (1.75, -0.35, 0.0), rot_z=-math.pi / 2, keep_arms=True)
+    hero.walk(sec(19.20), sec(20.85), (3.05, -0.25, 0.0), (1.25, -0.25, 0.0), rot_z=-math.pi / 2, keep_arms=True)
     hero.pose(sec(19.24), "hold_bags", head_yaw=0.0)
     pop_visible(props["bag_l"], sec(19.24), frame_off=sec(23.80), target_scale=(1, 1, 1))
     pop_visible(props["bag_r"], sec(19.24), frame_off=sec(23.80), target_scale=(1, 1, 1))
-    # Brother scrambles back up on left of Hero
-    brother.place(sec(19.20), (0.30, -0.25, 0.0), rot_z=0.55, lean_x=0.0)
-    brother.pose(sec(19.25), "idle", head_yaw=0.10)
+    brother.place(sec(19.20), (0.05, -0.15, 0.0), rot_z=0.35, lean_x=0.0)
+    brother.pose(sec(19.25), "idle", head_yaw=0.0)
 
-    # 6. S11 & S12 (21.08 - 23.80s): Medium 2-shot showing BOTH brothers clearly in frame together!
-    #    Brother on LEFT pointing arm directly at Hero; Hero on RIGHT holding 2 grocery bags with shocked face!
-    brother.place(sec(21.08), (0.35, -0.25, 0.0), rot_z=1.18)   # Angled right toward Hero (pointing right!)
-    hero.place(sec(21.08), (1.65, -0.25, 0.0), rot_z=-0.45)     # Angled 3/4 left toward Brother/camera
-    brother.pose(sec(21.12), "point_r", head_yaw=0.0)
-    hero.pose(sec(21.12), "hold_bags", head_yaw=0.10)
+    # 7. S11 & S12 (21.08 - 23.80s): Medium 2-shot — Brother on LEFT rotated cleanly TOWARD CAMERA (rot_z = +0.32, front face 100% visible!)
+    #    pointing his LEFT arm straight at shocked Hero on RIGHT holding 2 grocery bags (+ blue sweat drop + 4-frame yell shake in S12!)
+    brother.place(sec(21.08), (0.08, -0.25, 0.0), rot_z=0.32)   # Clean 3/4 FRONT face toward camera & Hero!
+    hero.place(sec(21.08), (1.22, -0.25, 0.0), rot_z=-0.32)     # Clean 3/4 FRONT face toward camera & Brother!
+    brother.pose(sec(21.12), "point_l", head_yaw=0.0)           # Left arm points straight right at Hero!
+    hero.pose(sec(21.12), "hold_bags", head_yaw=0.0)
     gf.place(sec(21.08), GF_SEAT_LOC, rot_z=GF_SEAT_ROT)
-    gf.pose(sec(21.12), "sit_angry", head_yaw=-0.10)
+    gf.pose(sec(21.12), "sit_angry", head_yaw=-0.08)
+    pop_visible(props["sweat_drop"], sec(21.15), target_scale=(1, 1, 1))
 
-    # 7. S13 (23.80 - 27.45s): BOTH GF & Hero standing near the OPEN front door —
-    #    GF reaches up & slaps big bright yellow "1 STAR" badge onto center of Hero's forehead, then turns to walk out!
+    # 8. S13 (23.80 - 27.45s): BOTH GF & Hero near OPEN front door — GF faces Hero (rot_z = +0.72, 3/4 front visible!),
+    #    reaches up & slaps GIANT yellow "1 STAR" badge directly onto Hero's FOREHEAD, then turns to walk out!
     key_pose_loc_rot(world_objs["door_pivot"], sec(23.80), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(27.35), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(27.60), rot=(0, 0, 0), interp="BEZIER")
-    hero.place(sec(23.80), (2.75, -0.35, 0.0), rot_z=-0.55)
-    hero.pose(sec(23.85), "panic", head_yaw=0.10)
-    # GF marches up to Hero near the open door, slaps sticker at 25.15s (visible at S13 preview frame 760 = 25.30s!), then walks out!
-    gf.walk(sec(23.80), sec(24.95), (0.85, -0.35, 0.0), (1.92, -0.35, 0.0), rot_z=math.pi / 2)
-    gf.place(sec(25.00), (1.92, -0.35, 0.0), rot_z=1.25)
-    gf.pose(sec(25.05), "slap", head_yaw=0.0)
-    pop_visible(props["star_sticker"], sec(25.10), target_scale=(1, 1, 1))
-    gf.walk(sec(26.10), sec(27.35), (2.05, -0.35, 0.0), (4.55, -0.35, 0.0), rot_z=math.pi / 2)
-    gf.place(sec(27.42), (7.5, -0.35, 0.0), rot_z=math.pi / 2)
-    brother.place(sec(23.80), (-0.45, 0.85, 0.0), rot_z=0.35)
+    hero.place(sec(23.80), (2.05, -0.25, 0.0), rot_z=-0.38)
+    hero.pose(sec(23.85), "panic", head_yaw=0.0)
+    gf.walk(sec(23.80), sec(24.90), (0.25, -0.25, 0.0), (1.18, -0.25, 0.0), rot_z=0.72)
+    gf.place(sec(24.95), (1.18, -0.25, 0.0), rot_z=0.68)  # 3/4 front facing Hero AND camera!
+    gf.pose(sec(25.00), "slap", head_yaw=0.0)
+    pop_visible(props["star_sticker"], sec(25.05), target_scale=(1, 1, 1))
+    gf.walk(sec(26.10), sec(27.35), (1.30, -0.25, 0.0), (3.65, -0.25, 0.0), rot_z=math.pi / 2)
+    gf.place(sec(27.42), (6.5, -0.25, 0.0), rot_z=math.pi / 2)
+    brother.place(sec(23.80), (-0.45, 1.05, 0.0), rot_z=0.30)
     brother.pose(sec(23.85), "explain", head_yaw=0.0)
 
-    # 7. S14 (27.45 - 29.27s): Chest-up close-up of Hero facing camera with GIANT yellow "1 STAR" sticker clearly on forehead,
-    #    sad/shocked face, shrugging arms outward at 25-degree wide angle (sleeves NEVER clip head!)
-    hero.place(sec(27.45), (1.25, -0.35, 0.0), rot_z=0.0)
+    # 9. S14 (27.45 - 29.27s): Chest-up close-up of Hero facing camera with GIANT yellow "1 STAR" badge right on his FOREHEAD,
+    #    sad/shocked face, blue sweat drop, shrugging arms outward at 25-degree angle (zero sleeve clipping!)
+    hero.place(sec(27.45), (1.05, -0.25, 0.0), rot_z=0.0)
     hero.pose(sec(27.48), "shrug_wide", head_yaw=0.0)
 
     # ---------- NON-STOP XENOST FACE SWAPS ----------
@@ -933,7 +1043,7 @@ def animate_episode(hero, brother, gf, world_objs, props, cam, cdata, tgt):
         (sec(19.20), "smile"),
         (sec(21.08), "shocked"),
         (sec(23.80), "nervous"),
-        (sec(25.05), "shocked"),
+        (sec(25.00), "shocked"),
         (sec(27.45), "sad"),
     ])
     brother.set_faces([
@@ -943,8 +1053,8 @@ def animate_episode(hero, brother, gf, world_objs, props, cam, cdata, tgt):
         (sec(12.26), "smile"),
         (sec(14.65), "shocked"),
         (sec(16.50), "nervous"),
-        (sec(21.08), "angry"),
-        (sec(25.05), "laugh"),
+        (sec(21.08), "laugh"),   # Smug yelling grin clearly visible in S11-S12!
+        (sec(22.45), "angry"),
     ])
     gf.set_faces([
         (sec(0.0), "smile"),
@@ -955,57 +1065,68 @@ def animate_episode(hero, brother, gf, world_objs, props, cam, cdata, tgt):
         (sec(23.80), "angry"),
     ])
 
-    # ---------- 14 DYNAMIC CAMERA SHOTS (EVERY SHOT HAS SUBTLE ZOOM/PUSH!) ----------
-    # (s0, s1, cam0, cam1, tgt0, tgt1, lens0, lens1, shake)
+    # ---------- 14 TIGHT XENOST 38mm CAMERA SHOTS + DYNAMIC DUTCH TILT (6-10 deg) + 4-FRAME IMPACT SHAKES ----------
+    # (s0, s1, cam0, cam1, tgt0, tgt1, lens0, lens1, roll_deg, shake_start_s, shake_amp)
     shots = [
-        # S01: Wide living room showing open front door + Hero walking out (right) AND Brother + ropes + VIP banner (left-center)
-        (0.00,  3.20,  (1.25, -4.95, 1.55), (1.25, -4.55, 1.52), (1.35, 0.45, 1.15),  (1.45, 0.45, 1.15),  22, 24, 0.0),
-        # S02: Medium-wide showing GF sitting in white dining chair facing right toward clean round table
-        (3.20,  5.92,  (-1.35, -3.95, 1.42),(-1.35, -3.55, 1.40),(-1.40, 0.25, 0.98), (-1.40, 0.25, 0.98), 26, 29, 0.0),
-        # S03: Brother holding "VIP BILL: $5,000" sign + seated GF handing green cash stack
-        (5.92,  7.20,  (-1.15, -3.75, 1.40),(-1.15, -3.40, 1.40),(-1.15, 0.15, 1.05), (-1.15, 0.15, 1.05), 26, 28, 0.0),
-        # S04: Push-in on $5,000 bill & cash exchange
-        (7.20,  8.46,  (-1.15, -3.40, 1.40),(-1.15, -3.05, 1.40),(-1.15, 0.15, 1.05), (-1.15, 0.15, 1.05), 28, 31, 0.0),
-        # S05: Placing ONE large shiny gold trophy with blue water on center of table
-        (8.46,  10.68, (-1.15, -3.75, 1.42),(-1.15, -3.40, 1.42),(-1.15, 0.25, 1.05), (-1.15, 0.25, 1.05), 26, 28, 0.0),
-        # S06: Wide enough so BOTH seated GF (left) & Brother gesturing proudly (right) stay 100% inside frame!
-        (10.68, 12.26, (-1.15, -4.35, 1.45),(-1.15, -4.00, 1.44),(-1.15, 0.25, 1.05), (-1.15, 0.25, 1.05), 24, 26, 0.0),
-        # S07: Wide side view — table & seated GF visible on LEFT, Brother walking LEFT carrying 30-burger tower!
-        (12.26, 14.65, (-0.55, -5.25, 1.52),(-0.65, -4.85, 1.50),(-0.65, 0.25, 1.10), (-0.70, 0.25, 1.10), 22, 24, 0.0),
-        # S08: Wide side view — Brother tripping FORWARD on red rug while 30 burgers fly FORWARD toward seated GF!
-        (14.65, 16.50, (-0.75, -5.05, 1.50),(-0.85, -4.70, 1.48),(-0.95, 0.25, 1.08), (-1.00, 0.25, 1.08), 22, 24, 0.07),
-        # S09: Burgers piled messily on seated GF's LAP & chair while GF raises hands in anger!
-        (16.50, 19.20, (-1.55, -3.85, 1.40),(-1.60, -3.45, 1.38),(-1.85, 0.25, 0.92), (-1.90, 0.25, 0.92), 26, 29, 0.05),
+        # S01: Tighter shot showing Hero walking out open door with empty bag + Brother setting up ropes & VIP banner
+        (0.00,  3.20,  (1.05, -4.35, 1.48), (1.10, -4.05, 1.46), (1.15, 0.45, 1.15),  (1.20, 0.45, 1.15),  34, 36, -6.0, None, 0.0),
+        # S02: Seated GF in white chair facing 3/4 camera + clean empty white table + Brother
+        (3.20,  5.92,  (-0.78, -4.25, 1.42),(-0.78, -3.95, 1.40),(-0.78, 0.25, 1.02), (-0.78, 0.25, 1.02), 36, 38,  6.5, None, 0.0),
+        # S03: Brother holding "VIP BILL: $5,000" + seated GF handing green cash stack (BOTH 100% inside frame!)
+        (5.92,  7.20,  (-0.78, -4.25, 1.42),(-0.78, -4.05, 1.42),(-0.78, 0.25, 1.06), (-0.78, 0.25, 1.06), 36, 38, -7.0, None, 0.0),
+        # S04: Clean push-in keeping BOTH GF & Brother fully inside frame (no slicing at edges!)
+        (7.20,  8.46,  (-0.78, -4.15, 1.42),(-0.78, -3.95, 1.42),(-0.78, 0.25, 1.06), (-0.78, 0.25, 1.06), 37, 39,  7.0, None, 0.0),
+        # S05: Single big shiny gold trophy served on table (BOTH GF & Brother fully inside frame!)
+        (8.46,  10.68, (-0.78, -4.25, 1.42),(-0.78, -4.00, 1.42),(-0.78, 0.25, 1.06), (-0.78, 0.25, 1.06), 36, 38, -6.5, None, 0.0),
+        # S06: Brother gesturing proudly with one arm + confused seated GF (BOTH cleanly inside frame!)
+        (10.68, 12.26, (-0.78, -4.35, 1.44),(-0.78, -4.10, 1.42),(-0.78, 0.25, 1.06), (-0.78, 0.25, 1.06), 36, 38,  7.5, None, 0.0),
+        # S07: Side view — table & seated GF visible on LEFT, Brother walking LEFT carrying 30-burger tower!
+        (12.26, 14.65, (-0.35, -5.15, 1.50),(-0.42, -4.85, 1.48),(-0.42, 0.25, 1.08), (-0.45, 0.25, 1.08), 34, 36, -6.0, None, 0.0),
+        # S08: Brother trips FORWARD on red rug while 30 burgers fly FORWARD toward GF (+ quick 4-frame shake!)
+        (14.65, 16.50, (-0.50, -5.00, 1.48),(-0.55, -4.75, 1.46),(-0.62, 0.25, 1.08), (-0.65, 0.25, 1.08), 35, 37,  8.5, 15.18, 0.14),
+        # S09: Burgers piled messily on GF's LAP & chair while GF raises hands in anger (ZERO shake = zero sign glitch!)
+        (16.50, 19.20, (-1.15, -4.15, 1.38),(-1.18, -3.85, 1.36),(-1.35, 0.25, 0.96), (-1.38, 0.25, 0.96), 38, 40, -7.5, None, 0.0),
         # S10: Open front door, Hero walking IN facing LEFT holding 2 full grocery bags
-        (19.20, 21.08, (2.25, -3.75, 1.45), (2.15, -3.35, 1.44), (2.45, -0.35, 1.05), (2.25, -0.35, 1.05), 26, 29, 0.0),
-        # S11: Medium 2-shot showing BOTH Brother pointing (left) & shocked Hero with 2 grocery bags (right)
-        (21.08, 22.45, (1.00, -3.85, 1.42), (1.00, -3.55, 1.42), (1.00, -0.25, 1.08), (1.00, -0.25, 1.08), 26, 28, 0.02),
-        # S12: Subtle push-in STILL keeping BOTH Brother pointing & Hero with bags cleanly inside frame!
-        (22.45, 23.80, (1.00, -3.55, 1.42), (1.00, -3.30, 1.42), (1.00, -0.25, 1.08), (1.00, -0.25, 1.08), 28, 30, 0.02),
-        # S13: BOTH GF & Hero near OPEN front door — GF slaps giant yellow "1 STAR" badge onto Hero's forehead & walks out!
-        (23.80, 27.45, (2.45, -3.75, 1.44), (2.55, -3.40, 1.44), (2.55, -0.35, 1.12), (2.65, -0.35, 1.12), 26, 29, 0.0),
-        # S14: Close-up chest-up shot of Hero facing camera with GIANT yellow "1 STAR" sticker on forehead & 25-deg wide shrug!
-        (27.45, 29.27, (1.25, -2.05, 1.46), (1.25, -1.78, 1.46), (1.25, -0.35, 1.38), (1.25, -0.35, 1.40), 36, 40, 0.0),
+        (19.20, 21.08, (1.65, -4.15, 1.44), (1.58, -3.85, 1.44), (1.85, -0.25, 1.05), (1.65, -0.25, 1.05), 37, 39,  6.5, None, 0.0),
+        # S11: Medium 2-shot — Brother facing camera pointing LEFT arm at Hero + shocked Hero with 2 bags
+        (21.08, 22.45, (0.65, -3.95, 1.42), (0.65, -3.70, 1.42), (0.65, -0.25, 1.08), (0.65, -0.25, 1.08), 38, 40, -8.0, None, 0.0),
+        # S12: Push-in on Brother yelling "Hero cooked it!" + quick 4-frame shake!
+        (22.45, 23.80, (0.65, -3.75, 1.42), (0.65, -3.50, 1.42), (0.65, -0.25, 1.08), (0.65, -0.25, 1.08), 39, 42,  9.0, 22.55, 0.12),
+        # S13: GF facing Hero near open door, slapping GIANT yellow "1 STAR" badge onto Hero's FOREHEAD
+        (23.80, 27.45, (1.65, -3.95, 1.44), (1.72, -3.65, 1.44), (1.65, -0.25, 1.12), (1.72, -0.25, 1.12), 38, 40, -7.0, None, 0.0),
+        # S14: Chest-up close-up of Hero facing camera with GIANT yellow "1 STAR" badge on FOREHEAD & 25-deg wide shrug!
+        (27.45, 29.27, (1.05, -2.55, 1.46), (1.05, -2.28, 1.46), (1.05, -0.25, 1.36), (1.05, -0.25, 1.38), 42, 46,  6.0, None, 0.0),
     ]
 
-    for s0, s1, c0, c1, t0, t1, l0, l1, shake in shots:
+    for s0, s1, c0, c1, t0, t1, l0, l1, roll_deg, shake_s, shake_amp in shots:
         f0 = sec(s0)
         f1 = max(f0 + 1, sec(s1) - 1)
-        key_pose_loc_rot(cam, f0, loc=c0, interp="LINEAR")
-        key_pose_loc_rot(cam, f1, loc=c1, interp="CONSTANT")
+        key_pose_loc_rot(cam_rig, f0, loc=c0, interp="LINEAR")
+        key_pose_loc_rot(cam_rig, f1, loc=c1, interp="CONSTANT")
         key_pose_loc_rot(tgt, f0, loc=t0, interp="LINEAR")
         key_pose_loc_rot(tgt, f1, loc=t1, interp="CONSTANT")
+        # Dutch tilt applied cleanly on child camera Z-roll!
+        key_pose_loc_rot(cam, f0, rot=(0.0, 0.0, math.radians(roll_deg)), interp="CONSTANT")
+        key_pose_loc_rot(cam, f1, rot=(0.0, 0.0, math.radians(roll_deg)), interp="CONSTANT")
         cdata.lens = l0
         cdata.keyframe_insert(data_path="lens", frame=f0)
         cdata.lens = l1
         cdata.keyframe_insert(data_path="lens", frame=f1)
-        if shake > 0.0:
-            for f in range(f0 + 2, f1, 2):
-                u = (f - f0) / max(1, f1 - f0)
-                tx = t0[0] + (t1[0] - t0[0]) * u + math.sin(f * 3.7) * shake
-                ty = t0[1] + (t1[1] - t0[1]) * u
-                tz = t0[2] + (t1[2] - t0[2]) * u + math.cos(f * 4.3) * shake
-                key_pose_loc_rot(tgt, f, loc=(tx, ty, tz), interp="LINEAR")
+        # Quick 4-frame impact camera shake on trip (S08) and yell (S12)
+        if shake_s is not None and shake_amp > 0.0:
+            fs = sec(shake_s)
+            for k in range(4):
+                fk = fs + k
+                if f0 < fk < f1:
+                    u = (fk - f0) / max(1, f1 - f0)
+                    sign = 1.0 if (k % 2 == 0) else -1.0
+                    tx = t0[0] + (t1[0] - t0[0]) * u + sign * shake_amp
+                    ty = t0[1] + (t1[1] - t0[1]) * u
+                    tz = t0[2] + (t1[2] - t0[2]) * u + sign * shake_amp * 0.65
+                    key_pose_loc_rot(tgt, fk, loc=(tx, ty, tz), interp="LINEAR")
+            if f0 < fs + 4 < f1:
+                u = (fs + 4 - f0) / max(1, f1 - f0)
+                key_pose_loc_rot(tgt, fs + 4, loc=(t0[0] + (t1[0] - t0[0]) * u, t0[1] + (t1[1] - t0[1]) * u, t0[2] + (t1[2] - t0[2]) * u), interp="LINEAR")
 
 
 def main():
@@ -1028,7 +1149,8 @@ def main():
     hero = ActorRig("Hero", build_hero_red(), target_height=1.85)
     brother = ActorRig("Brother", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smirk", name="HeroBrother"), target_height=1.90)
     gf = ActorRig("GF", build_hero_gf(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroGF"), target_height=1.78)
-    # Keep GF's blonde hair shifted 0.15 units behind her front face (-Y) so her eyes & face decals stay 100% uncovered!
+
+    # Shift ONLY GF's blonde hair mesh(es) 0.18 units backward behind her -Y face so her eyes & face decals are 100% uncovered!
     bpy.context.view_layer.update()
     face_objs = set()
     for fv in gf.face_map.values():
@@ -1037,7 +1159,7 @@ def main():
         elif fv is not None:
             face_objs.add(fv)
     hair_keywords = ("hair", "bang", "strand", "lock", "wig", "fringe", "ponytail", "curl")
-    back_world = Vector((0.0, 0.15, 0.0))
+    back_world = Vector((0.0, 0.18, 0.0))
     for obj in walk_descendants(gf.root):
         if obj.type != "MESH" or obj in face_objs:
             continue
@@ -1048,6 +1170,9 @@ def main():
                 if slot.material and any(k in slot.material.name.lower() for k in ("hair", "blonde", "blond")):
                     is_hair = True
                     break
+        # Also catch any non-head, non-face child inside head_group (e.g. unnamed blonde hair blocks)
+        if not is_hair and gf.head_group is not None and obj.parent == gf.head_group and "head" not in nm:
+            is_hair = True
         if is_hair:
             if obj.parent:
                 delta_local = obj.parent.matrix_world.inverted().to_3x3() @ back_world
@@ -1057,8 +1182,8 @@ def main():
     bpy.context.view_layer.update()
 
     props = build_props(hero, brother, gf)
-    cam, cdata, tgt = build_camera()
-    animate_episode(hero, brother, gf, world_objs, props, cam, cdata, tgt)
+    cam_rig, cam, cdata, tgt = build_camera()
+    animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt)
 
     sc = bpy.context.scene
     sc.frame_start = 1
