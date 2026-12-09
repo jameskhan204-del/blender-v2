@@ -1,13 +1,13 @@
-"""Fixed preview frames for Episode 3 (14 exact audio-synced shot midpoints)."""
+"""Fixed preview frames for Episode 4 (14 exact audio-synced shot midpoints)."""
 import sys
 
 PREVIEW_FRAMES = (
-    28, 95, 155, 240, 345, 420, 474, 520, 565, 620, 678, 728, 768, 802
+    20, 80, 152, 220, 286, 342, 405, 462, 520, 608, 662, 745, 812, 845
 )
 
 def get_shot_ranges(total_frames):
     if isinstance(total_frames, bool) or not isinstance(total_frames, int) or total_frames < PREVIEW_FRAMES[-1]:
-        raise ValueError("total_frames must include all Episode 3 preview frames")
+        raise ValueError("total_frames must include all Episode 4 preview frames")
     boundaries = [0] + [(a + b) // 2 for a, b in zip(PREVIEW_FRAMES, PREVIEW_FRAMES[1:])] + [total_frames]
     return [(f"S{i+1:02d}", boundaries[i] + 1, boundaries[i+1], frame) for i, frame in enumerate(PREVIEW_FRAMES)]
 

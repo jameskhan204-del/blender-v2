@@ -10,30 +10,27 @@ def ass_time(t):
         cs = 99
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
-# Anchored directly to ep3_audio.mp3 (27.22s) silencedetect beats
+# Anchored directly to ep4_audio.mp3 (29.23s) silencedetect beats
 SEGMENTS = [
-    (0.02,  1.75, "I bought a shiny red sports car for my date"),
-    (1.90,  2.60, "and told my brother,"),
-    (2.75,  4.20, "Bro, give it a quick wash."),
-    (4.70,  5.72, "The second I went inside,"),
-    (5.86,  6.76, "he tossed the sponge,"),
-    (6.92,  8.28, "grabbed a giant steel brush,"),
-    (8.42,  9.86, "and scraped the paint right off!"),
-    (10.68, 12.75, "Then he sprayed the whole car neon pink"),
-    (12.75, 15.05, "and got a toilet plunger stuck on the hood!"),
-    (15.05, 16.40, "When I walked out,"),
-    (16.40, 18.15, "all four wheels fell off."),
-    (18.15, 19.45, "My girlfriend showed up,"),
-    (19.45, 21.85, "and my brother shoved the spray paint into my hands yelling,"),
-    (21.85, 23.35, "He ruined your date!"),
-    (23.35, 25.05, "Now I'm grounded for a month,"),
-    (25.05, 26.15, "and my car is bright pink."),
-    (26.15, 27.18, "Comment what you'd do!"),
+    (0.02,  1.12, "While I went grocery shopping,"),
+    (1.22,  4.05, "my brother turned our living room into a fake five-star restaurant"),
+    (4.18,  5.92, "and invited my girlfriend as a VIP."),
+    (6.34,  8.32, "He charged her five thousand dollars"),
+    (8.46,  10.48, "and served tap water in a gold trophy,"),
+    (10.68, 12.00, "calling it diamond soup!"),
+    (12.26, 14.65, "Then he tried carrying a giant tower of thirty burgers,"),
+    (14.65, 16.15, "tripped on the rug,"),
+    (16.15, 18.80, "and launched every single one straight onto her lap!"),
+    (19.65, 20.92, "Right when I walked in holding groceries,"),
+    (21.08, 23.05, "my brother yelled, Hero cooked it!"),
+    (23.80, 26.58, "My girlfriend slapped a giant one-star sticker on my forehead"),
+    (26.74, 27.35, "and walked out."),
+    (27.75, 28.55, "Comment what you'd do!"),
 ]
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--duration", type=float, default=27.22)
+    p.add_argument("--duration", type=float, default=29.23)
     p.add_argument("--text", type=str, default="")
     p.add_argument("--width", type=int, default=720)
     p.add_argument("--out", type=str, required=True)
@@ -56,9 +53,10 @@ Style: Accent,DejaVu Sans,90,&H0000E5FF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     hot_words = {
-        "RED", "SPORTS", "CAR", "WASH", "SPONGE", "STEEL", "BRUSH",
-        "SCRAPED", "PAINT", "NEON", "PINK", "PLUNGER", "STUCK",
-        "FOUR", "WHEELS", "FELL", "RUINED", "DATE", "GROUNDED", "MONTH"
+        "GROCERY", "FAKE", "FIVESTAR", "RESTAURANT", "VIP", "FIVE", "THOUSAND",
+        "DOLLARS", "TAP", "WATER", "GOLD", "TROPHY", "DIAMOND", "SOUP",
+        "THIRTY", "BURGERS", "TRIPPED", "RUG", "LAUNCHED", "LAP",
+        "HERO", "COOKED", "ONESTAR", "STICKER", "FOREHEAD"
     }
     lines = [header]
     for s0, s1, seg_text in SEGMENTS:
