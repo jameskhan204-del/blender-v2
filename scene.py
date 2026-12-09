@@ -660,14 +660,23 @@ def build_city_rooftop_terrace():
             sag = -0.32 * math.sin(t * math.pi)
             add_sphere(f"CafeBulb_{si}_{bi}", (bx, sy, 3.50 + sag), 0.065, m_bulb)
 
-    # 5. Rooftop Stairwell Access Housing on the Right (x = 3.35) with opening doorway!
-    add_box("StairwellMain", (4.75, 0.25, 1.65), (2.85, 4.2, 3.30), m_brick)
-    add_box("StairwellRoof", (4.75, 0.25, 3.38), (3.10, 4.5, 0.20), m_concrete)
-    add_box("EntryJambL", (3.30, -0.82, 1.35), (0.16, 0.12, 2.70), m_trim)
-    add_box("EntryJambR", (3.30, 0.32, 1.35), (0.16, 0.12, 2.70), m_trim)
-    add_box("EntryHeader", (3.30, -0.25, 2.66), (0.16, 1.26, 0.14), m_trim)
-    m_stair_dark = make_mat("StairInterior", (0.10, 0.11, 0.14), rough=0.9)
-    add_box("StairRecess", (3.38, -0.25, 1.32), (0.04, 1.00, 2.58), m_stair_dark)
+    # 5. Rooftop Stairwell Access Housing on the Right with a real dark recessed exit doorway & doorframe!
+    add_box("StairwellMain", (4.85, 0.25, 1.65), (2.85, 4.2, 3.30), m_brick)
+    add_box("StairwellRoof", (4.85, 0.25, 3.38), (3.10, 4.5, 0.20), m_concrete)
+    add_box("EntryJambL", (3.34, -0.82, 1.35), (0.18, 0.14, 2.72), m_trim)
+    add_box("EntryJambR", (3.34, 0.32, 1.35), (0.18, 0.14, 2.72), m_trim)
+    add_box("EntryHeader", (3.34, -0.25, 2.68), (0.18, 1.28, 0.16), m_trim)
+    m_stair_dark = make_mat("StairInterior", (0.04, 0.05, 0.07), rough=0.95)
+    add_box("StairRecess", (3.39, -0.25, 1.31), (0.08, 1.02, 2.58), m_stair_dark)
+    exit_png = render_sign_png(
+        "rooftop_exit_sign.png",
+        [("EXIT", 190)],
+        bg=(16, 128, 42),
+        border=(240, 245, 240),
+        colors=[(255, 255, 255)],
+        size=(512, 256),
+    )
+    add_sign_panel("ExitSignPanel", (3.24, -0.25, 2.86), 0.56, 0.26, exit_png, rot=(0, 0, -math.pi / 2), backing_mat=m_steel)
     door_pivot = bpy.data.objects.new("RooftopDoorPivot", None)
     bpy.context.scene.collection.objects.link(door_pivot)
     door_pivot.location = (3.28, 0.26, 0.0)
@@ -845,8 +854,8 @@ def build_props_and_fx(hero, brother):
     voice_sign = bpy.data.objects.new("SpeakerVoiceSign", None)
     bpy.context.scene.collection.objects.link(voice_sign)
     voice_sign.parent = brother.hand_sockets["l_arm"]
-    voice_sign.location = (-0.06, -0.06, 0.08)
-    add_sign_panel("SpeakerVoiceFace", (0, 0, 0), 0.88, 0.48, voice_png, parent=voice_sign, backing_mat=m_wave_pink)
+    voice_sign.location = (-0.28, -0.06, 0.10)
+    add_sign_panel("SpeakerVoiceFace", (0, 0, 0), 0.80, 0.44, voice_png, parent=voice_sign, backing_mat=m_wave_pink)
 
     # 5. Giant Plush PINK TEDDY BEAR hugged snugly under Hero's RIGHT arm (r_arm pivot, touching arm & chest!)
     teddy = bpy.data.objects.new("GiantPinkTeddyRoot", None)
@@ -1005,27 +1014,17 @@ def setup_lighting_and_render(cfg):
     fill_obj.location = (-0.2, -3.0, 2.8)
     fill_obj.rotation_euler = (0.85, 0.0, 0.0)
 
-    # STRONG WARM ORANGE CANDLELIGHT POINT LIGHTS near the dinner table (warm romantic glow in S01-S03!)
+    # Warm orange candlelight point light ONLY at the dinner table (height 1.2m, small radius, never washes out Hero or floor!)
     candle_data = bpy.data.lights.new("CandlePointLight", type="POINT")
-    candle_data.energy = 480
-    candle_data.color = (1.0, 0.44, 0.07)
-    candle_data.shadow_soft_size = 0.22
+    candle_data.energy = 165
+    candle_data.color = (1.0, 0.48, 0.10)
+    candle_data.shadow_soft_size = 0.08
+    if hasattr(candle_data, "use_custom_distance"):
+        candle_data.use_custom_distance = True
+        candle_data.cutoff_distance = 2.6
     candle_obj = bpy.data.objects.new("CandlePointLight", candle_data)
     sc.collection.objects.link(candle_obj)
-    candle_obj.location = (-1.22, 0.12, 1.34)
-
-    # Warm candlelight bounce onto Hero in S01-S03 (fades slightly once chaos starts so night sky stays cool blue)
-    hero_glow_data = bpy.data.lights.new("CandleHeroBounce", type="POINT")
-    hero_glow_data.energy = 260
-    hero_glow_data.color = (1.0, 0.50, 0.12)
-    hero_glow_data.shadow_soft_size = 0.25
-    hero_glow_obj = bpy.data.objects.new("CandleHeroBounce", hero_glow_data)
-    sc.collection.objects.link(hero_glow_obj)
-    hero_glow_obj.location = (-0.58, -0.55, 1.36)
-    hero_glow_data.keyframe_insert(data_path="energy", frame=1)
-    hero_glow_data.keyframe_insert(data_path="energy", frame=sec(5.90))
-    hero_glow_data.energy = 85
-    hero_glow_data.keyframe_insert(data_path="energy", frame=sec(6.20))
+    candle_obj.location = (-1.35, 0.25, 1.20)
 
 
 def build_camera():
@@ -1215,7 +1214,7 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         (sec(1.55), "smug"),
         (sec(3.45), "romantic"),
         (sec(5.95), "smile"),
-        (sec(9.10), "shocked"),
+        (sec(8.95), "shocked"),
         (sec(10.75), "horror"),
         (sec(12.45), "roar"),
         (sec(15.15), "panic"),
@@ -1258,7 +1257,7 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         # S07: Tight reaction close-up on GF's shocked/disgusted face (Dutch tilt 7.5 deg)
         (10.75, 12.45, (1.65, -2.45, 1.42),  (1.65, -2.15, 1.42),  (1.65, -0.25, 1.24),  (1.65, -0.25, 1.26),  39, 43,  7.5, None, 0.0),
         # S08: Speaker speech bubble '"I STILL SLEEP WITH A PINK TEDDY BEAR!"' + panicking Hero (+ 4-frame shake)
-        (12.45, 15.15, (-0.02, -3.95, 1.42), (-0.02, -3.65, 1.42), (-0.02, 0.05, 1.12),  (-0.02, 0.05, 1.12),  33, 36,  0.0, 12.55, 0.10),
+        (12.45, 15.15, (0.06, -4.15, 1.42),  (0.06, -3.85, 1.42),  (0.06, 0.05, 1.12),   (0.06, 0.05, 1.12),   31, 34,  0.0, 12.55, 0.10),
         # S09: Snappy punch-in — Brother shoves giant pink teddy bear & baby bottle into Hero's hands!
         (15.15, 17.25, (-0.52, -2.55, 1.24), (-0.52, -2.25, 1.24), (-0.52, -0.15, 1.04), (-0.52, -0.15, 1.04), 42, 46, -5.0, None, 0.0),
         # S10: Tight reaction close-up on GF staring in pure cringe (Dutch tilt 8.0 deg)
