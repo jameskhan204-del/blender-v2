@@ -506,17 +506,17 @@ def build_suburban_driveway():
     add_box("ShutterL", (2.48, 3.64, 2.05), (0.30, 0.08, 1.08), m_shutter)
     add_box("ShutterR", (4.02, 3.64, 2.05), (0.30, 0.08, 1.08), m_shutter)
 
-    # Front Doorway with hollow 3-piece white frame + DARK INTERIOR RECESS (clearly visible when door opens 90 deg!)
-    add_box("DoorJambL", (1.10, 3.62, 1.36), (0.12, 0.18, 2.72), m_trim)
-    add_box("DoorJambR", (2.20, 3.62, 1.36), (0.12, 0.18, 2.72), m_trim)
-    add_box("DoorLintel", (1.65, 3.62, 2.66), (1.22, 0.18, 0.14), m_trim)
-    add_box("DoorInteriorBack", (1.65, 3.67, 1.30), (1.00, 0.06, 2.58), m_interior)
-    add_box("PorchStep", (1.65, 3.28, 0.06), (1.40, 0.68, 0.12), m_curb)
+    # Front Doorway with hollow 3-piece white frame + DARK INTERIOR RECESS + raised grey porch floor (top at z = 0.40)
+    add_box("DoorJambL", (1.10, 3.62, 1.62), (0.12, 0.18, 2.48), m_trim)
+    add_box("DoorJambR", (2.20, 3.62, 1.62), (0.12, 0.18, 2.48), m_trim)
+    add_box("DoorLintel", (1.65, 3.62, 2.84), (1.22, 0.18, 0.14), m_trim)
+    add_box("DoorInteriorBack", (1.65, 3.67, 1.58), (1.00, 0.06, 2.40), m_interior)
+    add_box("PorchStep", (1.65, 3.22, 0.20), (1.50, 0.86, 0.40), m_curb)
     door_pivot = bpy.data.objects.new("HouseDoorPivot", None)
     bpy.context.scene.collection.objects.link(door_pivot)
-    door_pivot.location = (1.16, 3.56, 0.0)
-    add_box("HouseDoorMesh", (0.49, 0.0, 1.30), (0.98, 0.08, 2.56), m_door, parent=door_pivot)
-    add_sphere("HouseDoorKnob", (0.86, -0.07, 1.18), 0.055, m_knob, parent=door_pivot)
+    door_pivot.location = (1.16, 3.56, 0.40)
+    add_box("HouseDoorMesh", (0.49, 0.0, 1.18), (0.98, 0.08, 2.36), m_door, parent=door_pivot)
+    add_sphere("HouseDoorKnob", (0.86, -0.07, 1.06), 0.055, m_knob, parent=door_pivot)
 
     # Front Sidewalk & Asphalt Street at the bottom of the driveway (where GF enters from!)
     m_asphalt = make_mat("StreetAsphalt", (0.14, 0.15, 0.18), rough=0.82)
@@ -833,8 +833,8 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     key_pose_loc_rot(world_objs["door_pivot"], sec(4.75), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(5.65), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(5.85), rot=(0, 0, 0), interp="BEZIER")
-    hero.walk(sec(4.45), sec(5.65), (1.68, 1.35, 0.0), (1.68, 3.85, 0.0), rot_z=math.pi, step_up_y=2.85, step_up_z=0.13)
-    hero.place(sec(5.78), (1.68, 5.10, 0.13), rot_z=math.pi)
+    hero.walk(sec(4.45), sec(5.65), (1.68, 1.45, 0.0), (1.68, 3.85, 0.0), rot_z=math.pi, step_up_y=2.45, step_up_z=0.40)
+    hero.place(sec(5.78), (1.68, 5.10, 0.40), rot_z=math.pi)
     brother.place(sec(4.45), (-2.65, 0.45, 0.0), rot_z=-0.55)
     brother.pose(sec(4.50), "idle")
 
@@ -905,8 +905,8 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     key_pose_loc_rot(world_objs["door_pivot"], sec(15.05), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(16.25), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(16.45), rot=(0, 0, 0), interp="BEZIER")
-    hero.place(sec(15.05), (1.68, 3.35, 0.0), rot_z=-0.55)
-    hero.place(sec(15.55), (1.58, 2.35, 0.0), rot_z=-0.65, interp="LINEAR")
+    hero.place(sec(15.05), (1.68, 3.25, 0.40), rot_z=-0.55)
+    hero.place(sec(15.55), (1.58, 2.25, 0.0), rot_z=-0.65, interp="LINEAR")
     hero.place(sec(16.30), (1.45, 1.55, 0.0), rot_z=-0.72, interp="LINEAR")
     hero.pose(sec(15.08), "panic")  # Arms raised in shock!
     brother.place(sec(15.05), (0.65, -0.85, 0.0), rot_z=0.15)
@@ -1060,6 +1060,34 @@ def main():
     hero = ActorRig("Hero", build_hero_red(), target_height=1.85)
     brother = ActorRig("Brother", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smirk", name="HeroBrother"), target_height=1.90)
     gf = ActorRig("GF", build_hero_gf(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroGF"), target_height=1.78)
+    # Shift ONLY GF's blonde hair mesh(es) 0.15 units backward (away from her -Y face) without rotating her body!
+    bpy.context.view_layer.update()
+    face_objs = set()
+    for fv in gf.face_map.values():
+        if isinstance(fv, (list, tuple)):
+            face_objs.update(fv)
+        elif fv is not None:
+            face_objs.add(fv)
+    hair_keywords = ("hair", "bang", "strand", "lock", "wig", "fringe", "ponytail", "curl")
+    # In gf.root space, front face is -Y, so backward behind her face is +Y = (0, 0.15, 0)
+    back_world = Vector((0.0, 0.15, 0.0))
+    for obj in walk_descendants(gf.root):
+        if obj.type != "MESH" or obj in face_objs:
+            continue
+        nm = obj.name.lower()
+        is_hair = any(k in nm for k in hair_keywords)
+        if not is_hair:
+            for slot in obj.material_slots:
+                if slot.material and any(k in slot.material.name.lower() for k in ("hair", "blonde", "blond")):
+                    is_hair = True
+                    break
+        if is_hair:
+            if obj.parent:
+                delta_local = obj.parent.matrix_world.inverted().to_3x3() @ back_world
+            else:
+                delta_local = back_world
+            obj.location = (obj.location.x + delta_local.x, obj.location.y + delta_local.y, obj.location.z + delta_local.z)
+    bpy.context.view_layer.update()
 
     car = build_sports_car()
     props = build_props(hero, brother, car)
