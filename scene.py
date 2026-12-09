@@ -448,46 +448,98 @@ class ActorRig:
 
 
 def build_suburban_driveway():
-    # Rich, high-contrast daylight Xenost palette (zero washed-out glare)
-    m_concrete = make_mat("DrivewayConcrete", (0.62, 0.65, 0.70), rough=0.65)
-    m_curb = make_mat("WhiteCurb", (0.92, 0.93, 0.96), rough=0.45)
-    m_grass = make_mat("VibrantGrass", (0.16, 0.66, 0.22), rough=0.70)
-    m_house = make_mat("HouseSiding", (0.96, 0.90, 0.76), rough=0.55)
-    m_roof = make_mat("HouseRoof", (0.34, 0.20, 0.14), rough=0.60)
-    m_door = make_mat("FrontDoor", (0.50, 0.26, 0.12), rough=0.38)
-    m_garage = make_mat("GarageDoor", (0.88, 0.90, 0.94), rough=0.40)
-    m_trim = make_mat("TrimWhite", (0.98, 0.98, 1.0), rough=0.35)
-    m_win = make_mat("WindowBlue", (0.28, 0.66, 0.95), rough=0.15, emit=0.35)
-    m_knob = make_mat("KnobGold", (0.95, 0.78, 0.20), rough=0.2, metallic=0.8)
-    m_fence = make_mat("WoodFence", (0.72, 0.48, 0.24), rough=0.55)
+    # Rich, saturated Xenost Roblox daylight palette (deep contrast, zero bleached whites!)
+    m_concrete = make_mat("DrivewayConcrete", (0.36, 0.39, 0.44), rough=0.72)
+    m_joint = make_mat("DrivewayJoint", (0.20, 0.22, 0.26), rough=0.80)
+    m_curb = make_mat("WhiteCurb", (0.78, 0.80, 0.84), rough=0.50)
+    m_grass = make_mat("VibrantGrass", (0.10, 0.48, 0.14), rough=0.75)
+    m_house = make_mat("HouseSiding", (0.86, 0.74, 0.54), rough=0.58)
+    m_brick = make_mat("HouseFoundation", (0.44, 0.26, 0.18), rough=0.70)
+    m_roof = make_mat("HouseRoof", (0.26, 0.13, 0.08), rough=0.55)
+    m_door = make_mat("FrontDoor", (0.38, 0.16, 0.07), rough=0.36)
+    m_interior = make_mat("DoorInteriorDark", (0.05, 0.04, 0.05), rough=0.95)
+    m_garage = make_mat("GarageDoor", (0.72, 0.75, 0.80), rough=0.42)
+    m_garage_line = make_mat("GarageGroove", (0.45, 0.48, 0.54), rough=0.60)
+    m_trim = make_mat("TrimWhite", (0.90, 0.91, 0.94), rough=0.38)
+    m_win = make_mat("WindowBlue", (0.08, 0.34, 0.66), rough=0.08, metallic=0.15, emit=0.08)
+    m_shutter = make_mat("ShutterNavy", (0.14, 0.24, 0.40), rough=0.45)
+    m_knob = make_mat("KnobGold", (0.95, 0.74, 0.14), rough=0.20, metallic=0.85)
+    m_fence = make_mat("WoodFence", (0.52, 0.32, 0.14), rough=0.60)
+    m_trunk = make_mat("TreeTrunk", (0.34, 0.20, 0.10), rough=0.75)
+    m_leaf1 = make_mat("TreeLeafDark", (0.07, 0.36, 0.11), rough=0.65)
+    m_leaf2 = make_mat("TreeLeafBright", (0.14, 0.52, 0.16), rough=0.60)
+    m_cloud = make_mat("SkyCloud", (0.98, 0.99, 1.0), rough=0.90, emit=0.35)
+    m_bucket = make_mat("WashBucketBlue", (0.08, 0.42, 0.88), rough=0.25)
+    m_foam = make_mat("SoapFoam", (0.95, 0.98, 1.0), rough=0.35, emit=0.12)
 
-    # Ground: wide driveway (x in -2.6..2.6) + green lawn on sides
-    add_box("Driveway", (0.0, 0.2, -0.05), (5.2, 12.0, 0.10), m_concrete)
-    add_box("CurbLeft", (-2.68, 0.2, -0.03), (0.16, 12.0, 0.14), m_curb)
-    add_box("CurbRight", (2.68, 0.2, -0.03), (0.16, 12.0, 0.14), m_curb)
-    add_box("LawnLeft", (-7.5, 0.2, -0.06), (9.5, 14.0, 0.10), m_grass)
-    add_box("LawnRight", (7.5, 0.2, -0.06), (9.5, 14.0, 0.10), m_grass)
+    # Ground: medium-grey driveway + crisp curbs + expansion joint lines + lush green lawns
+    add_box("Driveway", (0.0, 0.2, -0.05), (5.2, 14.0, 0.10), m_concrete)
+    for jy in (-4.5, -2.0, 0.5, 3.0):
+        add_box(f"DriveJoint_{jy}", (0.0, jy, 0.002), (5.16, 0.04, 0.008), m_joint)
+    add_box("DriveJointMid", (0.0, 0.2, 0.002), (0.04, 13.8, 0.008), m_joint)
+    add_box("CurbLeft", (-2.68, 0.2, -0.02), (0.18, 14.0, 0.14), m_curb)
+    add_box("CurbRight", (2.68, 0.2, -0.02), (0.18, 14.0, 0.14), m_curb)
+    add_box("LawnLeft", (-8.5, 0.2, -0.06), (11.5, 16.0, 0.10), m_grass)
+    add_box("LawnRight", (8.5, 0.2, -0.06), (11.5, 16.0, 0.10), m_grass)
 
-    # Suburban House across back (y = 3.6)
-    add_box("HouseMain", (0.0, 4.9, 1.85), (8.6, 2.6, 3.7), m_house)
-    add_box("HouseRoof", (0.0, 4.9, 4.05), (9.0, 3.0, 0.75), m_roof)
-    # Garage door behind car
-    add_box("GarageFrame", (-0.85, 3.58, 1.35), (3.1, 0.12, 2.7), m_trim)
-    add_box("GarageDoor", (-0.85, 3.61, 1.32), (2.88, 0.08, 2.55), m_garage)
-    # House window
-    add_box("HouseWinFrame", (3.15, 3.58, 2.05), (1.15, 0.12, 1.05), m_trim)
-    add_box("HouseWinGlass", (3.15, 3.56, 2.05), (0.98, 0.06, 0.88), m_win)
-    # Hinged Front Door at x=1.65, y=3.58 (swings outward toward -Y so Hero walks straight out!)
-    add_box("DoorFrame", (1.65, 3.58, 1.35), (1.18, 0.14, 2.70), m_trim)
+    # Suburban House across back (y = 3.6) with brick base trim, siding, & overhanging roof
+    add_box("HouseMain", (0.0, 5.1, 1.90), (9.2, 2.8, 3.8), m_house)
+    add_box("HouseBaseTrim", (0.0, 3.66, 0.24), (9.24, 0.10, 0.48), m_brick)
+    add_box("HouseRoof", (0.0, 5.0, 4.10), (9.8, 3.5, 0.72), m_roof)
+    add_box("HouseFascia", (0.0, 3.28, 3.74), (9.85, 0.10, 0.16), m_trim)
+
+    # Detailed Garage Door with horizontal slat grooves
+    add_box("GarageFrame", (-0.95, 3.66, 1.38), (3.15, 0.14, 2.74), m_trim)
+    add_box("GarageDoor", (-0.95, 3.68, 1.35), (2.92, 0.08, 2.58), m_garage)
+    for gz in (0.55, 1.05, 1.55, 2.05):
+        add_box(f"GarageLine_{gz}", (-0.95, 3.63, gz), (2.86, 0.02, 0.035), m_garage_line)
+
+    # Detailed Front Window with dark glossy glass, white crossbars, and navy shutters
+    add_box("HouseWinFrame", (3.25, 3.66, 2.05), (1.20, 0.14, 1.12), m_trim)
+    add_box("HouseWinGlass", (3.25, 3.64, 2.05), (1.02, 0.06, 0.94), m_win)
+    add_box("HouseWinCrossV", (3.25, 3.60, 2.05), (0.05, 0.04, 0.96), m_trim)
+    add_box("HouseWinCrossH", (3.25, 3.60, 2.05), (1.04, 0.04, 0.05), m_trim)
+    add_box("HouseWinSill", (3.25, 3.58, 1.48), (1.30, 0.16, 0.08), m_trim)
+    add_box("ShutterL", (2.48, 3.64, 2.05), (0.30, 0.08, 1.08), m_shutter)
+    add_box("ShutterR", (4.02, 3.64, 2.05), (0.30, 0.08, 1.08), m_shutter)
+
+    # Front Doorway with DARK INTERIOR RECESS (so open door looks like a real open room!)
+    add_box("DoorFrame", (1.65, 3.66, 1.36), (1.22, 0.16, 2.72), m_trim)
+    add_box("DoorInteriorBack", (1.65, 3.67, 1.32), (0.98, 0.05, 2.56), m_interior)
+    add_box("PorchStep", (1.65, 3.30, 0.06), (1.36, 0.65, 0.12), m_curb)
     door_pivot = bpy.data.objects.new("HouseDoorPivot", None)
     bpy.context.scene.collection.objects.link(door_pivot)
-    door_pivot.location = (1.15, 3.56, 0.0)
-    add_box("HouseDoorMesh", (0.50, 0.0, 1.30), (0.96, 0.08, 2.58), m_door, parent=door_pivot)
+    door_pivot.location = (1.15, 3.58, 0.0)
+    add_box("HouseDoorMesh", (0.50, 0.0, 1.30), (0.96, 0.08, 2.56), m_door, parent=door_pivot)
     add_sphere("HouseDoorKnob", (0.86, -0.07, 1.18), 0.055, m_knob, parent=door_pivot)
 
-    # Backyard/side fence
-    add_box("BackFenceL", (-6.2, 3.8, 0.9), (4.2, 0.14, 1.8), m_fence)
-    add_box("BackFenceR", (6.2, 3.8, 0.9), (4.2, 0.14, 1.8), m_fence)
+    # Wood backyard fences + posts
+    add_box("BackFenceL", (-6.8, 3.85, 0.90), (4.6, 0.14, 1.8), m_fence)
+    add_box("BackFenceR", (6.8, 3.85, 0.90), (4.6, 0.14, 1.8), m_fence)
+    for px in (-8.5, -6.8, -5.1, 5.1, 6.8, 8.5):
+        add_box(f"FencePost_{px}", (px, 3.80, 0.98), (0.18, 0.18, 1.96), m_trunk)
+
+    # Stylized Roblox Trees & Bushes on lawns (gives depth and rich green framing!)
+    for ti, (tx, ty, ts) in enumerate([(-4.4, 2.4, 1.15), (-5.8, -1.2, 0.95), (4.6, 2.1, 1.10), (5.5, -1.6, 0.90)]):
+        add_cyl(f"TreeTrunk_{ti}", (tx, ty, 0.95 * ts), 0.22 * ts, 1.9 * ts, m_trunk, smooth=True)
+        add_sphere(f"TreeLeafA_{ti}", (tx, ty, 2.35 * ts), 1.05 * ts, m_leaf1, scale=(1.05, 1.05, 0.92), smooth=True)
+        add_sphere(f"TreeLeafB_{ti}", (tx + 0.45 * ts, ty - 0.25 * ts, 2.65 * ts), 0.72 * ts, m_leaf2, smooth=True)
+        add_sphere(f"TreeLeafC_{ti}", (tx - 0.40 * ts, ty + 0.20 * ts, 2.85 * ts), 0.65 * ts, m_leaf2, smooth=True)
+
+    # Lush front bushes along house edge
+    for bi, (bx, by, br) in enumerate([(-3.2, 3.15, 0.52), (-3.8, 3.05, 0.42), (3.3, 3.15, 0.48), (4.0, 3.10, 0.40)]):
+        add_sphere(f"Bush_{bi}", (bx, by, br * 0.72), br, m_leaf1 if bi % 2 == 0 else m_leaf2, scale=(1.15, 0.95, 0.80), smooth=True)
+
+    # Fluffy cartoon clouds in the sky
+    for ci, (cx, cy, cz, cs) in enumerate([(-4.5, 14.0, 7.6, 1.2), (0.8, 15.5, 8.4, 1.4), (5.6, 14.5, 7.4, 1.1)]):
+        add_sphere(f"CloudA_{ci}", (cx, cy, cz), 0.95 * cs, m_cloud, scale=(1.4, 0.7, 0.75), smooth=True)
+        add_sphere(f"CloudB_{ci}", (cx + 0.85 * cs, cy, cz - 0.15 * cs), 0.72 * cs, m_cloud, scale=(1.3, 0.7, 0.7), smooth=True)
+        add_sphere(f"CloudC_{ci}", (cx - 0.80 * cs, cy, cz - 0.12 * cs), 0.68 * cs, m_cloud, scale=(1.2, 0.7, 0.7), smooth=True)
+
+    # Car-wash soapy bucket sitting beside the driveway curb (props the scene!)
+    add_cyl("WashBucket", (-2.25, -1.15, 0.24), 0.22, 0.46, m_bucket, smooth=True)
+    for fi, (fx, fy, fz, fr) in enumerate([(-2.25, -1.15, 0.48, 0.14), (-2.15, -1.08, 0.50, 0.10), (-2.33, -1.20, 0.49, 0.11)]):
+        add_sphere(f"BucketFoam_{fi}", (fx, fy, fz), fr, m_foam, smooth=True)
 
     return {"door_pivot": door_pivot}
 
@@ -644,9 +696,9 @@ def build_props(hero, brother, car):
     grounded_sign = bpy.data.objects.new("GroundedSign", None)
     bpy.context.scene.collection.objects.link(grounded_sign)
     grounded_sign.parent = hero.root
-    grounded_sign.location = (0.0, -0.48, 0.86)
-    add_cyl("GroundedStick", (0, 0, -0.42), 0.032, 0.82, m_wood, parent=grounded_sign)
-    add_sign_panel("GroundedBoard", (0, 0, 0.10), 0.86, 0.52, grounded_png, parent=grounded_sign, backing_mat=m_wood)
+    grounded_sign.location = (0.0, -0.68, 0.84)
+    add_cyl("GroundedStick", (0, 0, -0.42), 0.032, 0.84, m_wood, parent=grounded_sign)
+    add_sign_panel("GroundedBoard", (0, 0, 0.12), 0.86, 0.52, grounded_png, parent=grounded_sign, backing_mat=m_wood)
 
     return {
         "sponge": sponge,
@@ -671,7 +723,7 @@ def setup_lighting_and_render(cfg):
 
     sc.view_settings.view_transform = "Standard"
     sc.view_settings.look = "None"
-    sc.view_settings.exposure = -0.10
+    sc.view_settings.exposure = -0.28
 
     sc.eevee.taa_render_samples = int(cfg.get("samples", 16))
     if hasattr(sc.eevee, "use_raytracing"):
@@ -681,30 +733,31 @@ def setup_lighting_and_render(cfg):
     if hasattr(sc.eevee, "shadow_resolution_scale"):
         sc.eevee.shadow_resolution_scale = 0.5
 
-    # Crisp sky blue world (not overly bright so colors stay saturated!)
+    # Vibrant Roblox sunny blue sky (not pale washed-out grey!)
     world = bpy.data.worlds.new("XenostDaylightWorld")
     sc.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs[0].default_value = (0.42, 0.76, 1.0, 1.0)
-        bg.inputs[1].default_value = 0.55
+        bg.inputs[0].default_value = (0.16, 0.54, 0.98, 1.0)
+        bg.inputs[1].default_value = 0.42
 
-    # Directional Sun + soft front fill (clean shadows, zero stipple noise!)
+    # Warm crisp afternoon Sun (casts clean diagonal shadows & makes colors pop!)
     sun_data = bpy.data.lights.new("SunKey", type="SUN")
-    sun_data.energy = 2.6
-    sun_data.color = (1.0, 0.97, 0.90)
+    sun_data.energy = 1.55
+    sun_data.color = (1.0, 0.94, 0.84)
     sun_obj = bpy.data.objects.new("SunKey", sun_data)
     sc.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (0.65, 0.25, -0.45)
+    sun_obj.rotation_euler = (0.72, 0.28, -0.58)
 
+    # Gentle cool sky fill (keeps faces readable without bleaching the house or driveway!)
     fill_data = bpy.data.lights.new("FrontFill", type="AREA")
-    fill_data.energy = 85
-    fill_data.size = 4.0
-    fill_data.color = (0.90, 0.96, 1.0)
+    fill_data.energy = 26
+    fill_data.size = 4.5
+    fill_data.color = (0.84, 0.92, 1.0)
     fill_obj = bpy.data.objects.new("FrontFill", fill_data)
     sc.collection.objects.link(fill_obj)
-    fill_obj.location = (0.5, -3.5, 2.8)
+    fill_obj.location = (-0.8, -3.8, 2.8)
     fill_obj.rotation_euler = (0.55, 0.0, 0.0)
 
 
@@ -823,7 +876,7 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
 
     # S08 (16.40 - 18.15s): WIDE — All 4 wheels fall off pink car, Hero & Brother cleanly separated on right!
     hero.place(sec(16.40), (0.85, -1.15, 0.0), rot_z=0.25)
-    brother.place(sec(16.40), (1.95, -0.95, 0.0), rot_z=0.15)
+    brother.place(sec(16.40), (1.62, -0.95, 0.0), rot_z=0.18)
     hero.pose(sec(16.45), "panic")
     brother.pose(sec(16.45), "idle")
     key_pose_loc_rot(car["body_holder"], sec(16.40), loc=(0, 0, 0), rot=(0, 0, 0), interp="BEZIER")
@@ -850,7 +903,7 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     brother.place(sec(18.15), (-1.85, -1.85, 0.0), rot_z=-0.35)
 
     # S10 (19.45 - 21.85s): WIDE 3-SHOT — All 3 cleanly in front of pink car on open driveway (ZERO car overlap!)
-    brother.place(sec(19.45), (-0.25, -1.75, 0.0), rot_z=-0.30)
+    brother.place(sec(19.45), (-0.05, -1.75, 0.0), rot_z=-0.28)
     hero.place(sec(19.45), (0.90, -1.55, 0.0), rot_z=-0.08)
     gf.place(sec(19.45), (2.05, -1.75, 0.0), rot_z=0.45)
     hero.pose(sec(19.50), "hold_r")
@@ -858,8 +911,9 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
     gf.pose(sec(19.50), "crossed")
     pop_visible(props["spray_hero"], sec(19.65), frame_off=sec(23.40), target_scale=(1, 1, 1))
 
-    # S11 (21.85 - 23.35s): CLEAN MEDIUM CLOSE-UP — Brother on open driveway yelling "He ruined your date!" (arm stays in frame!)
-    brother.place(sec(21.85), (0.25, -1.85, 0.0), rot_z=-0.10)
+    # S11 (21.85 - 23.35s): CLEAN MEDIUM CLOSE-UP — Brother solo blaming Hero (zero arm clipping!)
+    brother.place(sec(21.85), (0.15, -2.05, 0.0), rot_z=-0.08)
+    hero.place(sec(21.85), (1.55, -1.25, 0.0), rot_z=-0.15)
     brother.pose(sec(21.90), "explain", talk_end=sec(23.30))
     hero.pose(sec(21.90), "panic")
     gf.pose(sec(21.90), "crossed")
@@ -922,7 +976,7 @@ def animate_episode(hero, brother, gf, world_objs, car, props, cam, cdata, tgt):
         (16.40, 18.15, (0.25, -5.25, 1.62), (0.25, -4.75, 1.58), (0.05, 0.25, 0.88),  (0.05, 0.25, 0.88),  23, 25, 0.12),  # S08 WIDE: All 4 wheels fall off + Hero & Bro
         (18.15, 19.45, (2.25, -4.45, 1.42), (2.20, -4.05, 1.42), (2.40, -0.35, 1.05), (2.20, -1.05, 1.05), 30, 34, 0.0),   # S09 MEDIUM: GF walking forward (3/4 front face!)
         (19.45, 21.85, (0.90, -5.45, 1.45), (0.90, -4.95, 1.42), (0.90, -1.65, 1.02), (0.90, -1.65, 1.02), 24, 26, 0.0),   # S10 WIDE 3-SHOT: Bro + Hero(can) + GF in front of car
-        (21.85, 23.35, (0.25, -4.35, 1.42), (0.25, -3.95, 1.42), (0.25, -1.85, 1.25), (0.25, -1.85, 1.28), 32, 36, 0.02),  # S11 CLEAN MEDIUM CLOSE-UP: Brother blaming Hero
+        (21.85, 23.35, (0.15, -4.55, 1.42), (0.15, -4.15, 1.42), (0.15, -2.05, 1.25), (0.15, -2.05, 1.28), 34, 38, 0.02),  # S11 CLEAN MEDIUM CLOSE-UP: Brother blaming Hero
         (23.35, 25.05, (1.85, -3.75, 1.38), (1.85, -3.35, 1.38), (1.85, -0.35, 1.05), (1.85, -0.35, 1.05), 26, 29, 0.0),   # S12 MEDIUM: Hero + GROUNDED 1 MONTH sign (clean driveway)
         (25.05, 26.15, (-0.35, -4.15, 1.48),(-0.45, -3.75, 1.45),(-0.95, 0.85, 0.85), (-0.95, 0.85, 0.85), 25, 28, 0.0),   # S13 WIDE: Wrecked pink car + plunger centered
         (26.15, 27.27, (1.55, -2.55, 1.45), (1.55, -2.15, 1.45), (1.55, -0.35, 1.28), (1.55, -0.35, 1.30), 36, 40, 0.0),   # S14 CLEAN CLOSE-UP: Hero CTA
