@@ -10,27 +10,28 @@ def ass_time(t):
         cs = 99
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
-# Anchored directly to ep4_audio.mp3 (29.23s) silencedetect beats
+# Anchored directly to ep5_audio.mp3 (28.84s) silencedetect beats
 SEGMENTS = [
-    (0.02,  1.12, "While I went grocery shopping,"),
-    (1.22,  4.05, "my brother turned our living room into a fake five-star restaurant"),
-    (4.18,  5.92, "and invited my girlfriend as a VIP."),
-    (6.34,  8.32, "He charged her five thousand dollars"),
-    (8.46,  10.48, "and served tap water in a gold trophy,"),
-    (10.68, 12.00, "calling it diamond soup!"),
-    (12.26, 14.65, "Then he tried carrying a giant tower of thirty burgers,"),
-    (14.65, 16.15, "tripped on the rug,"),
-    (16.15, 18.80, "and launched every single one straight onto her lap!"),
-    (19.65, 20.92, "Right when I walked in holding groceries,"),
-    (21.08, 23.05, "my brother yelled, Hero cooked it!"),
-    (23.80, 26.58, "My girlfriend slapped a giant one-star sticker on my forehead"),
-    (26.74, 27.35, "and walked out."),
-    (27.75, 28.55, "Comment what you'd do!"),
+    (0.02,  0.95, "I wore a tuxedo,"),
+    (1.15,  3.35, "set up a fancy candlelit dinner for my girlfriend,"),
+    (3.56,  4.30, "and told my brother,"),
+    (4.58,  5.90, "Bro, when she walks in,"),
+    (6.08,  7.40, "play my romantic love song on the speaker!"),
+    (7.45,  9.05, "The second she arrived, he cranked the volume to max and blasted"),
+    (9.15,  10.70, "loud fart noises!"),
+    (10.85, 12.40, "Then a recording yelled,"),
+    (12.50, 15.10, "I still sleep with a pink teddy bear!"),
+    (15.20, 17.15, "and he shoved a giant teddy bear and a baby bottle into my hands!"),
+    (17.42, 20.22, "My girlfriend just stared in pure cringe"),
+    (20.60, 23.85, "and slowly backed out the door."),
+    (24.26, 25.56, "Now the whole school calls me"),
+    (26.06, 26.96, "Teddy bear boy."),
+    (27.33, 28.45, "Comment what you'd do!"),
 ]
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--duration", type=float, default=29.23)
+    p.add_argument("--duration", type=float, default=28.84)
     p.add_argument("--text", type=str, default="")
     p.add_argument("--width", type=int, default=720)
     p.add_argument("--out", type=str, required=True)
@@ -38,7 +39,6 @@ def main():
 
     res_x = 720
     res_y = 1280
-    # Alignment 8 = top-center, MarginV 256 -> exact Y = 20% from top (above heads, never clipped!)
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {res_x}
@@ -54,10 +54,10 @@ Style: Accent,DejaVu Sans,88,&H001FDCFF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     hot_words = {
-        "GROCERY", "FAKE", "FIVESTAR", "RESTAURANT", "VIP", "FIVE", "THOUSAND",
-        "DOLLARS", "TAP", "WATER", "GOLD", "TROPHY", "DIAMOND", "SOUP",
-        "THIRTY", "BURGERS", "TRIPPED", "RUG", "LAUNCHED", "LAP",
-        "HERO", "COOKED", "ONESTAR", "STICKER", "FOREHEAD"
+        "TUXEDO", "FANCY", "CANDLELIT", "DINNER", "ROMANTIC", "LOVE", "SONG",
+        "SPEAKER", "MAX", "BLASTED", "LOUD", "FART", "NOISES", "PINK",
+        "TEDDY", "BEAR", "GIANT", "BABY", "BOTTLE", "PURE", "CRINGE",
+        "BACKED", "SCHOOL", "BOY"
     }
     lines = [header]
     for s0, s1, seg_text in SEGMENTS:
