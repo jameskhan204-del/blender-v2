@@ -464,9 +464,32 @@ class ActorRig:
         valid_keys = list(self.face_map.keys())
         if not valid_keys:
             return
+        aliases = {
+            "smug":      ["smug", "cool", "smirk", "wink", "smile"],
+            "romantic":  ["cool", "smirk", "smile"],
+            "disgust":   ["disgust", "cringe", "disbelief", "angry", "mad", "annoyed", "shocked", "sad"],
+            "shocked":   ["shocked", "shock", "surprised", "panic", "scared", "roar", "angry", "sad"],
+            "panic":     ["panic", "shocked", "scared", "roar", "nervous", "angry", "sad"],
+            "horror":    ["shocked", "roar", "panic", "scared", "sad", "nervous"],
+        }
         fallback = "smile" if "smile" in valid_keys else valid_keys[0]
         for frame, fname in events:
-            chosen = fname if fname in self.face_map else fallback
+            if fname in self.face_map:
+                chosen = fname
+            else:
+                chosen = None
+                for cand in aliases.get(fname, []):
+                    if cand in self.face_map:
+                        chosen = cand
+                        break
+                    for vk in valid_keys:
+                        if cand in vk.lower():
+                            chosen = vk
+                            break
+                    if chosen:
+                        break
+                if not chosen:
+                    chosen = fallback
             for k, v in self.face_map.items():
                 objs = v if isinstance(v, (list, tuple)) else [v]
                 hide = (k != chosen)
@@ -499,7 +522,7 @@ class ActorRig:
             "point_r":      {"l_arm": (-0.12, -0.08, 0.0),  "r_arm": (-1.42, 0.58, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "hold_r":       {"l_arm": (0.04, -0.04, 0.0),   "r_arm": (-1.28, 0.06, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "hold_both":    {"l_arm": (-0.95, 0.14, 0.0),   "r_arm": (-0.95, -0.14, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "hold_bear":    {"l_arm": (-0.82, 0.10, 0.0),   "r_arm": (-0.92, -0.08, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "hold_bear":    {"l_arm": (-0.96, 0.24, 0.0),   "r_arm": (-1.02, -0.24, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "shrug_bear":   {"l_arm": (-0.52, -0.38, 0.0),  "r_arm": (-0.58, 0.38, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "panic":        {"l_arm": (-1.68, -0.68, 0.0),  "r_arm": (-1.68, 0.68, 0.0),   "l_leg": (0.06, 0, 0),    "r_leg": (-0.06, 0, 0)},
             "crossed":      {"l_arm": (-0.85, 0.38, 0.0),   "r_arm": (-0.85, -0.38, 0.0),  "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
@@ -557,55 +580,36 @@ class ActorRig:
 
 
 def attach_tuxedo_to_hero(hero):
-    """Tailored black tuxedo jacket + white dress shirt + red bow tie measured strictly between Hero's HIPS and CHIN/NECK (zero face overlap!)."""
-    m_tux = make_mat("TuxedoBlack", (0.04, 0.04, 0.05), rough=0.35)
-    m_shirt = make_mat("DressShirtWhite", (0.98, 0.98, 0.99), rough=0.30)
-    m_bowtie = make_mat("BowTieRed", (0.86, 0.06, 0.12), rough=0.25)
-    m_gold = make_mat("TuxButtonGold", (0.96, 0.78, 0.16), rough=0.18, metallic=0.88)
+    """Tailored black tuxedo jacket + white dress shirt + red bow tie covering Hero's street shirt (z=0.68..1.11, strictly below chin!)."""
+    m_tux = make_mat("TuxedoBlack", (0.03, 0.03, 0.04), rough=0.32)
+    m_lapel = make_mat("TuxedoSatinLapel", (0.08, 0.08, 0.10), rough=0.18)
+    m_shirt = make_mat("DressShirtWhite", (0.98, 0.98, 0.99), rough=0.28)
+    m_bowtie = make_mat("BowTieRed", (0.88, 0.05, 0.10), rough=0.22)
+    m_gold = make_mat("TuxButtonGold", (0.98, 0.80, 0.16), rough=0.16, metallic=0.90)
 
-    bpy.context.view_layer.update()
-    # Measure exact hip Z from leg pivots and exact chin/neck Z from head pivot + face decals!
-    hip_z = 0.56
-    if hero.pivots.get("l_leg") is not None:
-        hip_z = hero.pivots["l_leg"].location.z - 0.02
-
-    neck_z = 1.00
-    if hero.pivots.get("head") is not None:
-        neck_z = hero.pivots["head"].location.z - 0.015
-    # Hard safety clamp: strictly below the lowest vertex of Hero's face decals!
-    for fv in hero.face_map.values():
-        fobj = fv[0] if isinstance(fv, (list, tuple)) else fv
-        if fobj and fobj.type == "MESH" and len(fobj.data.vertices) > 0:
-            face_bot_z = min((fobj.matrix_world @ v.co).z for v in fobj.data.vertices)
-            neck_z = min(neck_z, face_bot_z - 0.04)
-            break
-
-    # Measure torso width from left/right arm pivots so sleeves never clip!
-    tw = 0.52
-    if hero.pivots.get("l_arm") is not None and hero.pivots.get("r_arm") is not None:
-        arm_span = abs(hero.pivots["l_arm"].location.x - hero.pivots["r_arm"].location.x)
-        tw = max(0.42, min(0.58, arm_span * 0.68))
-
-    th = max(0.34, neck_z - hip_z)
-    cz = (hip_z + neck_z) * 0.5
-    td = 0.28
-
+    # Visually verified from ep5_v3/v4 renders: Hero's waist is z=0.68, chin/neck is z=1.12, torso depth ~0.30
+    tw, td, th = 0.58, 0.36, 0.43
     tux = bpy.data.objects.new("HeroTuxedoRoot", None)
     bpy.context.scene.collection.objects.link(tux)
     tux.parent = hero.root
-    tux.location = (0.0, 0.0, cz)
+    tux.location = (0.0, 0.0, 0.895)
 
+    # Outer tailored black tuxedo shell (cleanly covers "DONT MESS WITH ME" tee front & back)
     add_box("TuxJacket", (0, 0, 0), (tw, td, th), m_tux, parent=tux)
-    front_y = -td * 0.5 - 0.008
-    add_box("TuxShirtBib", (0, front_y, th * 0.04), (tw * 0.30, 0.014, th * 0.78), m_shirt, parent=tux)
-    add_box("TuxLapelL", (-tw * 0.16, front_y - 0.004, th * 0.10), (tw * 0.10, 0.014, th * 0.52), m_tux, rot=(0, -0.18, 0), parent=tux)
-    add_box("TuxLapelR", (tw * 0.16, front_y - 0.004, th * 0.10), (tw * 0.10, 0.014, th * 0.52), m_tux, rot=(0, 0.18, 0), parent=tux)
+    front_y = -td * 0.5 - 0.006
+    # Crisp white dress shirt V-bib
+    add_box("TuxShirtBib", (0, front_y, th * 0.06), (tw * 0.30, 0.014, th * 0.82), m_shirt, parent=tux)
+    # Glossy satin lapels framing the white shirt
+    add_box("TuxLapelL", (-tw * 0.17, front_y - 0.005, th * 0.10), (tw * 0.11, 0.015, th * 0.62), m_lapel, rot=(0, -0.22, 0), parent=tux)
+    add_box("TuxLapelR", (tw * 0.17, front_y - 0.005, th * 0.10), (tw * 0.11, 0.015, th * 0.62), m_lapel, rot=(0, 0.22, 0), parent=tux)
+    # Red bow tie right at the top collar + gold buttons
     bow_z = th * 0.38
-    add_box("BowTieKnot", (0, front_y - 0.012, bow_z), (0.036, 0.02, 0.030), m_bowtie, parent=tux)
-    add_box("BowTieWingL", (-0.048, front_y - 0.010, bow_z), (0.066, 0.018, 0.048), m_bowtie, rot=(0, 0.15, 0), parent=tux)
-    add_box("BowTieWingR", (0.048, front_y - 0.010, bow_z), (0.066, 0.018, 0.048), m_bowtie, rot=(0, -0.15, 0), parent=tux)
-    for bz in (th * 0.02, -th * 0.14):
-        add_sphere(f"TuxBtn_{bz:.2f}", (0, front_y - 0.010, bz), 0.014, m_gold, parent=tux)
+    add_box("BowTieKnot", (0, front_y - 0.014, bow_z), (0.042, 0.022, 0.036), m_bowtie, parent=tux)
+    add_box("BowTieWingL", (-0.056, front_y - 0.012, bow_z), (0.076, 0.020, 0.056), m_bowtie, rot=(0, 0.16, 0), parent=tux)
+    add_box("BowTieWingR", (0.056, front_y - 0.012, bow_z), (0.076, 0.020, 0.056), m_bowtie, rot=(0, -0.16, 0), parent=tux)
+    for bz in (th * 0.02, -th * 0.16):
+        add_sphere(f"TuxBtn_{bz:.2f}", (0, front_y - 0.012, bz), 0.016, m_gold, parent=tux)
+    return tux
 
 
 def build_city_rooftop_terrace():
@@ -772,16 +776,16 @@ def build_school_hallway():
     sch_fobj.location = (ox, -3.2, 2.1)
     sch_fobj.rotation_euler = (1.05, 0.0, 0.0)
 
-    # Bulletin board above lockers on left side reading "HIGH SCHOOL NEWS"
+    # Giant Bold "TEDDY BEAR BOY" School Hallway Banner right above lockers (clearly readable in S13 & S14!)
     board_png = render_sign_png(
-        "school_board.png",
-        [("ROBLOX HIGH", 112), ("HALLWAY", 125)],
-        bg=(245, 240, 220),
-        border=(24, 62, 128),
-        colors=[(24, 62, 128), (195, 28, 28)],
-        size=(1024, 512),
+        "school_teddy_banner.png",
+        [("TEDDY BEAR BOY", 108)],
+        bg=(255, 232, 42),
+        border=(215, 22, 22),
+        colors=[(205, 16, 16)],
+        size=(1200, 360),
     )
-    add_sign_panel("SchoolBulletin", (ox - 1.5, 2.21, 2.95), 1.65, 0.82, board_png, backing_mat=m_cork)
+    add_sign_panel("SchoolTeddyBanner", (ox - 0.10, 2.18, 2.68), 2.55, 0.76, board_png, backing_mat=m_stripe)
 
 
 def build_props_and_fx(hero, brother):
@@ -832,7 +836,7 @@ def build_props_and_fx(hero, brother):
     # 4. Speech Bubble Sign from Speaker: '"I STILL SLEEP WITH A PINK TEDDY BEAR!"' (S08)
     voice_png = render_sign_png(
         "speaker_voice_bubble.png",
-        [('"I STILL SLEEP WITH', 94), ('A PINK TEDDY BEAR!"', 98)],
+        [('"I STILL SLEEP WITH', 80), ('A PINK TEDDY BEAR!"', 82)],
         bg=(255, 250, 225),
         border=(235, 32, 118),
         colors=[(24, 22, 28), (225, 24, 112)],
@@ -873,17 +877,17 @@ def build_props_and_fx(hero, brother):
     # 7. School Group Chat Poster held by laughing Brother in School Hallway (S13)
     school_png = render_sign_png(
         "school_chat_sign.png",
-        [("SCHOOL CHAT:", 98), ("TEDDY BEAR BOY!", 112)],
-        bg=(255, 248, 210),
-        border=(220, 28, 28),
-        colors=[(24, 24, 30), (220, 22, 22)],
+        [("TEDDY BEAR", 148), ("BOY!", 175)],
+        bg=(255, 234, 48),
+        border=(215, 20, 20),
+        colors=[(20, 20, 26), (215, 18, 18)],
         size=(1024, 620),
     )
     school_sign = bpy.data.objects.new("SchoolChatSign", None)
     bpy.context.scene.collection.objects.link(school_sign)
     school_sign.parent = brother.hand_sockets["l_arm"]
-    school_sign.location = (-0.10, -0.10, 0.06)
-    add_sign_panel("SchoolSignFace", (0, 0, 0), 0.66, 0.40, school_png, parent=school_sign, backing_mat=m_gold)
+    school_sign.location = (-0.12, -0.12, 0.06)
+    add_sign_panel("SchoolSignFace", (0, 0, 0), 0.80, 0.48, school_png, parent=school_sign, backing_mat=m_gold)
 
     # 8. Cartoon Blue Sweat Drop anchored cleanly beside Hero's temple on hero.root (z = 1.58)!
     sweat_drop = bpy.data.objects.new("HeroSweatDrop", None)
@@ -942,8 +946,8 @@ def setup_lighting_and_render(cfg):
         sc.eevee.shadow_resolution_scale = 0.75
 
     # Split World Shader via Light Path:
-    # Camera sees a rich Golden-Hour Sunset Sky gradient, while scene lighting receives PURE NEUTRAL WARM DAYLIGHT!
-    world = bpy.data.worlds.new("SunsetRooftopWorld")
+    # Cool blue/grey night rooftop sky + cool night ambient so warm orange candlelight pops!
+    world = bpy.data.worlds.new("NightRooftopWorld")
     sc.world = world
     world.use_nodes = True
     nt = world.node_tree
@@ -953,22 +957,22 @@ def setup_lighting_and_render(cfg):
     lp = nt.nodes.new("ShaderNodeLightPath")
 
     bg_lit = nt.nodes.new("ShaderNodeBackground")
-    bg_lit.inputs[0].default_value = (1.0, 0.96, 0.92, 1.0)
-    bg_lit.inputs[1].default_value = 0.55
+    bg_lit.inputs[0].default_value = (0.48, 0.62, 0.88, 1.0)
+    bg_lit.inputs[1].default_value = 0.34
 
-    # Sunset sky gradient for camera rays (warm peach horizon -> coral pink -> twilight blue zenith!)
+    # Cool blue/grey night sky gradient for camera rays
     tc = nt.nodes.new("ShaderNodeTexCoord")
     sep = nt.nodes.new("ShaderNodeSeparateXYZ")
     ramp = nt.nodes.new("ShaderNodeValToRGB")
     ramp.color_ramp.elements[0].position = 0.02
-    ramp.color_ramp.elements[0].color = (1.0, 0.42, 0.22, 1.0)   # Sunset orange horizon
-    e_mid = ramp.color_ramp.elements.new(0.18)
-    e_mid.color = (0.92, 0.36, 0.52, 1.0)                       # Coral-magenta mid-sky
-    ramp.color_ramp.elements[1].position = 0.50
-    ramp.color_ramp.elements[1].color = (0.14, 0.24, 0.56, 1.0) # Deep twilight blue zenith
+    ramp.color_ramp.elements[0].color = (0.14, 0.22, 0.38, 1.0)  # Cool slate-blue city horizon
+    e_mid = ramp.color_ramp.elements.new(0.22)
+    e_mid.color = (0.07, 0.13, 0.28, 1.0)                        # Deep midnight blue
+    ramp.color_ramp.elements[1].position = 0.55
+    ramp.color_ramp.elements[1].color = (0.03, 0.05, 0.14, 1.0)  # Dark night zenith
 
     bg_cam = nt.nodes.new("ShaderNodeBackground")
-    bg_cam.inputs[1].default_value = 1.15
+    bg_cam.inputs[1].default_value = 0.95
 
     nt.links.new(tc.outputs["Generated"], sep.inputs["Vector"])
     nt.links.new(sep.outputs["Z"], ramp.inputs["Fac"])
@@ -978,23 +982,32 @@ def setup_lighting_and_render(cfg):
     nt.links.new(bg_cam.outputs["Background"], mix.inputs[2])
     nt.links.new(mix.outputs["Shader"], out.inputs["Surface"])
 
-    # Golden-hour angled Sunset Sun casting crisp warm rooftop shadows
-    sun_data = bpy.data.lights.new("SunsetKeySun", type="SUN")
-    sun_data.energy = 2.25
-    sun_data.color = (1.0, 0.88, 0.72)
-    sun_obj = bpy.data.objects.new("SunsetKeySun", sun_data)
+    # Cool blue/grey night moonlight key sun
+    sun_data = bpy.data.lights.new("NightMoonKey", type="SUN")
+    sun_data.energy = 1.15
+    sun_data.color = (0.68, 0.80, 1.0)
+    sun_obj = bpy.data.objects.new("NightMoonKey", sun_data)
     sc.collection.objects.link(sun_obj)
-    sun_obj.rotation_euler = (0.95, 0.22, -0.62)
+    sun_obj.rotation_euler = (0.85, 0.22, -0.58)
 
-    # Warm overhead string-light fill on the rooftop terrace
-    fill_data = bpy.data.lights.new("RooftopFill", type="AREA")
-    fill_data.energy = 85
+    # Cool blue-grey night rooftop front fill (keeps characters readable without killing night mood)
+    fill_data = bpy.data.lights.new("RooftopNightFill", type="AREA")
+    fill_data.energy = 58
     fill_data.size = 4.5
-    fill_data.color = (1.0, 0.94, 0.86)
-    fill_obj = bpy.data.objects.new("RooftopFill", fill_data)
+    fill_data.color = (0.72, 0.84, 1.0)
+    fill_obj = bpy.data.objects.new("RooftopNightFill", fill_data)
     sc.collection.objects.link(fill_obj)
     fill_obj.location = (-0.2, -3.0, 2.8)
     fill_obj.rotation_euler = (0.85, 0.0, 0.0)
+
+    # WARM ORANGE CANDLELIGHT POINT LIGHT right over the dinner table (glows warmly in S01-S03!)
+    candle_data = bpy.data.lights.new("CandlePointLight", type="POINT")
+    candle_data.energy = 135
+    candle_data.color = (1.0, 0.48, 0.12)
+    candle_data.shadow_soft_size = 0.18
+    candle_obj = bpy.data.objects.new("CandlePointLight", candle_data)
+    sc.collection.objects.link(candle_obj)
+    candle_obj.location = (-1.15, 0.15, 1.38)
 
 
 def build_camera():
@@ -1021,7 +1034,7 @@ def build_camera():
     return rig, cam, cdata, tgt
 
 
-def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt):
+def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt, tux=None):
     # Hide all transient props at frame 1
     for obj in [props["voice_sign"], props["teddy"], props["bottle"], props["school_sign"], props["sweat_drop"]] + props["hearts"] + props["fart_clouds"] + props["shock_rings"]:
         set_hierarchy_hidden(obj, 1, True)
@@ -1141,6 +1154,12 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
 
     # ---------- LOCATION 2: CUT TO SCHOOL HALLWAY (S13-S14 at X = 30.0) ----------
 
+    # Hide dinner tuxedo when cutting to School Hallway (S13-S14 -> back in street clothes!)
+    if tux is not None:
+        set_hierarchy_hidden(tux, 1, False)
+        set_hierarchy_hidden(tux, sec(24.10) - 1, False)
+        set_hierarchy_hidden(tux, sec(24.10), True)
+
     # S13 (24.10 - 27.15s): "Now the whole school calls me Teddy bear boy." — Cut straight to blue school lockers!
     brother.place(sec(24.10), (SCHOOL_X + 0.65, -0.15, 0.0), rot_z=-0.22, interp="CONSTANT")
     brother.gesture_cycle(sec(24.10), sec(27.10), "laugh_hold", "point_r", head_yaw=0.0, period=10)
@@ -1158,16 +1177,18 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
 
     # ---------- NON-STOP XENOST FACE SWAPS ----------
     hero.set_faces([
-        (sec(0.0), "cool"),
-        (sec(1.55), "smile"),
+        (sec(0.0), "smug"),
+        (sec(1.55), "smug"),
+        (sec(3.45), "romantic"),
         (sec(5.95), "smile"),
         (sec(9.10), "shocked"),
+        (sec(10.75), "horror"),
         (sec(12.45), "roar"),
-        (sec(15.15), "shocked"),
-        (sec(17.25), "nervous"),
-        (sec(22.35), "sad"),
-        (sec(24.10), "sad"),
-        (sec(27.15), "disbelief"),
+        (sec(15.15), "panic"),
+        (sec(17.25), "horror"),
+        (sec(22.35), "panic"),
+        (sec(24.10), "horror"),
+        (sec(27.15), "panic"),
     ])
     brother.set_faces([
         (sec(0.0), "smirk"),
@@ -1181,9 +1202,9 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         (sec(0.0), "smile"),
         (sec(5.95), "smile"),
         (sec(9.10), "shocked"),
-        (sec(10.75), "disbelief"),
-        (sec(17.25), "disbelief"),
-        (sec(20.35), "angry"),
+        (sec(10.75), "disgust"),
+        (sec(17.25), "disgust"),
+        (sec(20.35), "disgust"),
     ])
 
     # ---------- 14 DYNAMIC XENOST CAMERA SHOTS (ROOFTOP SKYLINE + SCHOOL HALLWAY CUT) ----------
@@ -1205,17 +1226,17 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         # S08: Speaker speech bubble '"I STILL SLEEP WITH A PINK TEDDY BEAR!"' + panicking Hero (+ 4-frame shake)
         (12.45, 15.15, (-0.30, -3.75, 1.48), (-0.30, -3.45, 1.48), (-0.30, 0.45, 1.22),  (-0.30, 0.45, 1.22),  36, 39,  0.0, 12.55, 0.11),
         # S09: Snappy punch-in — Brother shoves giant pink teddy bear & baby bottle into Hero's hands!
-        (15.15, 17.25, (-0.15, -3.55, 1.40), (-0.15, -3.20, 1.40), (-0.15, -0.12, 1.08), (-0.15, -0.12, 1.08), 37, 40, -7.0, None, 0.0),
+        (15.15, 17.25, (-0.52, -2.55, 1.24), (-0.52, -2.25, 1.24), (-0.52, -0.15, 1.04), (-0.52, -0.15, 1.04), 42, 46, -5.0, None, 0.0),
         # S10: Tight reaction close-up on GF staring in pure cringe (Dutch tilt 8.0 deg)
         (17.25, 20.35, (1.55, -2.45, 1.42),  (1.55, -2.15, 1.42),  (1.55, -0.25, 1.22),  (1.55, -0.25, 1.24),  39, 42,  8.0, None, 0.0),
         # S11: Medium-wide tracking GF slowly backing out the rooftop door!
         (20.35, 22.35, (2.15, -3.85, 1.44),  (2.45, -3.55, 1.44),  (2.05, -0.25, 1.08),  (2.55, -0.25, 1.08),  36, 38,  0.0, None, 0.0),
         # S12: Mortified Hero alone on sunset rooftop holding teddy bear & baby bottle + temple sweat drop
-        (22.35, 24.10, (-0.35, -3.15, 1.40), (-0.35, -2.85, 1.40), (-0.35, -0.15, 1.14), (-0.35, -0.15, 1.16), 38, 41,  0.0, None, 0.0),
+        (22.35, 24.10, (-0.35, -2.20, 1.22), (-0.35, -1.92, 1.22), (-0.35, -0.15, 1.04), (-0.35, -0.15, 1.06), 44, 48,  0.0, None, 0.0),
         # S13: CUT TO SCHOOL HALLWAY (X = 30.0)! Blue lockers + laughing Brother with SCHOOL CHAT sign + Hero!
-        (24.10, 27.15, (SCHOOL_X + 0.35, -4.35, 1.42), (SCHOOL_X + 0.35, -4.05, 1.42), (SCHOOL_X + 0.35, -0.15, 1.12), (SCHOOL_X + 0.35, -0.15, 1.12), 31, 34, -7.0, None, 0.0),
+        (24.10, 27.15, (SCHOOL_X + 0.10, -4.25, 1.45), (SCHOOL_X + 0.10, -3.95, 1.45), (SCHOOL_X + 0.05, 0.25, 1.38),  (SCHOOL_X + 0.05, 0.25, 1.38),  30, 33, -5.0, None, 0.0),
         # S14: SCHOOL HALLWAY CTA close-up — Hero shrugging in front of blue lockers with pink teddy bear & baby bottle!
-        (27.15, 28.84, (SCHOOL_X - 0.35, -2.65, 1.38), (SCHOOL_X - 0.35, -2.35, 1.38), (SCHOOL_X - 0.35, -0.15, 1.22), (SCHOOL_X - 0.35, -0.15, 1.24), 40, 44,  0.0, None, 0.0),
+        (27.15, 28.84, (SCHOOL_X - 0.35, -2.85, 1.32), (SCHOOL_X - 0.35, -2.55, 1.32), (SCHOOL_X - 0.25, 0.15, 1.42),  (SCHOOL_X - 0.25, 0.15, 1.44),  35, 38,  0.0, None, 0.0),
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, roll_deg, shake_s, shake_amp in shots:
@@ -1279,13 +1300,13 @@ def main():
     build_school_hallway()
 
     hero = ActorRig("Hero", build_hero_red(), target_height=1.85)
-    attach_tuxedo_to_hero(hero)
+    tux = attach_tuxedo_to_hero(hero)
     brother = ActorRig("Brother", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smirk", name="HeroBrother"), target_height=1.90)
     gf = ActorRig("GF", build_hero_gf(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroGF"), target_height=1.78)
 
     props = build_props_and_fx(hero, brother)
     cam_rig, cam, cdata, tgt = build_camera()
-    animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt)
+    animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt, tux=tux)
 
     sc = bpy.context.scene
     sc.frame_start = 1
