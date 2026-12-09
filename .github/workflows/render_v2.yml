@@ -81,7 +81,17 @@ jobs:
         run: curl --fail --location --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
       - name: Install headless software OpenGL
         run: |
-          sudo apt-get -o Acquire::Retries=3 update && sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb xauth fonts-dejavu-core
+          update_ok=0
+          for i in 1 2 3; do
+            if sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update --fix-missing; then update_ok=1; break; fi
+            if [ "$i" -lt 3 ]; then sleep 5; fi
+          done
+          if [ "$update_ok" -ne 1 ]; then echo "apt-get update failed after 3 attempts" >&2; exit 1; fi
+          packages=(libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb xauth fonts-dejavu-core)
+          if ! sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 "${packages[@]}"; then
+            sleep 5
+            sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 "${packages[@]}"
+          fi
       - name: Render frame range
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
