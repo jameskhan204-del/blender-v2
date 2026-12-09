@@ -209,8 +209,16 @@ class ActorRig:
                 max_z = max(max_z, wv.z)
         h = max(0.5, max_z - min_z)
         s = target_height / h
-        self.raw_root.scale = (s, s, s)
-        self.raw_root.location.z = -min_z * s
+        old_s = self.raw_root.scale
+        self.raw_root.scale = (old_s.x * s, old_s.y * s, old_s.z * s)
+        bpy.context.view_layer.update()
+        new_min_z = 1e9
+        for m in meshes:
+            for v in m.bound_box:
+                wv = m.matrix_world @ Vector(v)
+                new_min_z = min(new_min_z, wv.z)
+        if new_min_z < 1e8:
+            self.raw_root.location.z -= new_min_z
         bpy.context.view_layer.update()
 
         face_y = -1.0
@@ -348,7 +356,7 @@ class ActorRig:
 
 
 def build_kitchen():
-    m_orange = make_mat("FloorOrange", (0.95, 0.53, 0.14), rough=0.35)
+    m_orange = make_mat("FloorOrange", (0.90, 0.38, 0.06), rough=0.38)
     m_cream = make_mat("FloorCream", (0.98, 0.96, 0.90), rough=0.35)
     m_wall = make_mat("WallButter", (0.98, 0.93, 0.79), rough=0.65)
     m_ceil = make_mat("CeilingWhite", (0.96, 0.96, 0.98), rough=0.7)
@@ -547,7 +555,7 @@ def build_props(brother, hero, kitchen):
     hero_sign = bpy.data.objects.new("HeroDidItSign", None)
     bpy.context.scene.collection.objects.link(hero_sign)
     add_cyl("SignStick", (0, 0, -0.65), 0.04, 1.1, m_wood, parent=hero_sign)
-    add_sign_panel("HeroDidItBoard", (0, 0, 0.25), 1.55, 1.05, hero_sign_png, parent=hero_sign, backing_mat=m_wood)
+    add_sign_panel("HeroDidItBoard", (0, 0, 0.22), 1.26, 0.84, hero_sign_png, parent=hero_sign, backing_mat=m_wood)
 
     dishes = bpy.data.objects.new("DishTower", None)
     bpy.context.scene.collection.objects.link(dishes)
@@ -586,7 +594,7 @@ def setup_lighting_and_render(cfg):
 
     sc.view_settings.view_transform = "Standard"
     sc.view_settings.look = "None"
-    sc.view_settings.exposure = 0.08
+    sc.view_settings.exposure = -0.18
 
     sc.eevee.taa_render_samples = int(cfg.get("samples", 8))
     if hasattr(sc.eevee, "use_raytracing"):
@@ -602,12 +610,12 @@ def setup_lighting_and_render(cfg):
     bg = world.node_tree.nodes.get("Background")
     if bg:
         bg.inputs[0].default_value = (0.95, 0.96, 1.0, 1.0)
-        bg.inputs[1].default_value = 0.72
+        bg.inputs[1].default_value = 0.42
 
     for nm, loc, energy, size, col in (
-        ("KeyCeiling", (0.0, -0.5, 3.55), 260, 3.2, (1.0, 0.97, 0.92)),
-        ("FillFront", (-1.8, -2.6, 2.7), 160, 2.6, (0.94, 0.97, 1.0)),
-        ("RimBack", (1.8, 1.5, 3.45), 140, 2.2, (1.0, 0.95, 0.88)),
+        ("KeyCeiling", (0.0, -0.5, 3.55), 115, 3.2, (1.0, 0.97, 0.92)),
+        ("FillFront", (-1.8, -2.6, 2.7), 65, 2.6, (0.94, 0.97, 1.0)),
+        ("RimBack", (1.8, 1.5, 3.45), 55, 2.2, (1.0, 0.95, 0.88)),
     ):
         ldata = bpy.data.lights.new(nm, type="AREA")
         ldata.energy = energy
@@ -757,13 +765,13 @@ def animate_episode(hero, brother, gf, kitchen, props, cam, cdata, tgt):
     hero.place(sec(48.5), (-1.75, -0.55, 0.0), rot_z=0.2)
     hero.pose(sec(48.6), "explain", talk_end=sec(50.4))
 
-    hero.place(sec(50.5), (-1.45, -0.55, 0.0), rot_z=-0.15)
-    brother.place(sec(50.5), (0.65, -0.55, 0.0), rot_z=0.0)
-    gf.place(sec(50.5), (2.65, -0.35, 0.0), rot_z=-1.35)
+    hero.place(sec(50.5), (-1.05, -0.55, 0.0), rot_z=-0.15)
+    brother.place(sec(50.5), (0.55, -0.55, 0.0), rot_z=0.0)
+    gf.place(sec(50.5), (2.45, -0.35, 0.0), rot_z=-1.35)
     brother.pose(sec(50.6), "hold_sign")
     hero.pose(sec(50.6), "panic")
     pop_visible(props["hero_sign"], sec(50.6), frame_off=sec(53.0), target_scale=(1, 1, 1))
-    key_pose_loc_rot(props["hero_sign"], sec(50.6), loc=(0.65, -1.18, 1.38), rot=(0, 0, 0), interp="CONSTANT")
+    key_pose_loc_rot(props["hero_sign"], sec(50.6), loc=(0.45, -1.12, 1.25), rot=(0, 0, 0), interp="CONSTANT")
 
     pop_visible(props["dishes"], sec(53.0), target_scale=(1, 1, 1))
     hero.place(sec(53.0), (2.25, 1.48, 0.0), rot_z=math.pi)
@@ -830,7 +838,7 @@ def animate_episode(hero, brother, gf, kitchen, props, cam, cdata, tgt):
         (43.5, 45.5, (1.45, -1.95, 1.65), (1.62, -1.52, 1.68), (1.95, -0.15, 1.58), (1.95, -0.15, 1.60), 48, 56, 0.0),
         (45.5, 48.5, (-1.2, -2.65, 1.65), (-0.6, -2.35, 1.55), (2.45, 0.0, 1.25),   (1.55, 0.15, 1.05),  30, 33, 0.0),
         (48.5, 50.5, (-1.45, -2.55, 1.55),(-1.55, -2.10, 1.58),(-1.75, -0.55, 1.45),(-1.75, -0.55, 1.48),42, 48, 0.0),
-        (50.5, 53.0, (-0.35, -3.35, 1.55),(-0.15, -2.85, 1.52),(-0.15, -0.75, 1.38),(0.10, -0.85, 1.40), 34, 42, 0.0),
+        (50.5, 53.0, (-0.20, -3.60, 1.48),(-0.05, -3.15, 1.45),(-0.05, -0.75, 1.28),(0.15, -0.85, 1.30), 28, 33, 0.0),
         (53.0, 55.0, (0.25, -0.95, 1.85), (0.65, -0.45, 1.78), (1.75, 1.95, 1.35),  (2.05, 2.20, 1.35),  32, 36, 0.0),
         (55.0, 56.85,(2.10, -0.65, 1.62), (2.15, -0.15, 1.62), (2.25, 1.48, 1.48),  (2.25, 1.48, 1.52),  40, 48, 0.0),
     ]
@@ -872,9 +880,9 @@ def main():
     setup_lighting_and_render(cfg)
     kitchen = build_kitchen()
 
-    hero = ActorRig("Hero", build_hero_red(), target_height=2.00)
-    brother = ActorRig("Brother", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smirk", name="HeroBrother"), target_height=2.04)
-    gf = ActorRig("GF", build_hero_gf(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroGF"), target_height=1.94)
+    hero = ActorRig("Hero", build_hero_red(), target_height=1.85)
+    brother = ActorRig("Brother", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smirk", name="HeroBrother"), target_height=1.90)
+    gf = ActorRig("GF", build_hero_gf(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroGF"), target_height=1.78)
 
     props = build_props(brother, hero, kitchen)
     cam, cdata, tgt = build_camera()
