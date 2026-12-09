@@ -29,6 +29,12 @@ def clear_scene():
     bpy.ops.wm.read_factory_settings(use_empty=True)
 
 
+def shade_smooth(obj):
+    if obj and obj.type == "MESH" and obj.data:
+        for poly in obj.data.polygons:
+            poly.use_smooth = True
+
+
 def make_mat(name, rgba, rough=0.45, metallic=0.0, emit=0.0):
     mat = bpy.data.materials.get(name) or bpy.data.materials.new(name)
     mat.use_nodes = True
@@ -108,22 +114,26 @@ def add_box(name, loc, scale, mat, rot=(0, 0, 0), parent=None):
     return obj
 
 
-def add_cyl(name, loc, rad, depth, mat, rot=(0, 0, 0), verts=20, parent=None):
+def add_cyl(name, loc, rad, depth, mat, rot=(0, 0, 0), verts=24, parent=None, smooth=False):
     bpy.ops.mesh.primitive_cylinder_add(vertices=verts, radius=rad, depth=depth, location=loc, rotation=rot)
     obj = bpy.context.active_object
     obj.name = name
     obj.data.materials.append(mat)
+    if smooth:
+        shade_smooth(obj)
     if parent:
         obj.parent = parent
     return obj
 
 
-def add_sphere(name, loc, rad, mat, scale=(1, 1, 1), parent=None):
-    bpy.ops.mesh.primitive_uv_sphere_add(segments=14, ring_count=10, radius=rad, location=loc)
+def add_sphere(name, loc, rad, mat, scale=(1, 1, 1), parent=None, smooth=True):
+    bpy.ops.mesh.primitive_uv_sphere_add(segments=24, ring_count=16, radius=rad, location=loc)
     obj = bpy.context.active_object
     obj.name = name
     obj.scale = scale
     obj.data.materials.append(mat)
+    if smooth:
+        shade_smooth(obj)
     if parent:
         obj.parent = parent
     return obj
@@ -186,8 +196,25 @@ def walk_descendants(obj):
     return out
 
 
+def world_bbox(obj):
+    meshes = [obj] if obj.type == "MESH" else []
+    meshes.extend([o for o in walk_descendants(obj) if o.type == "MESH"])
+    mn = Vector((1e9, 1e9, 1e9))
+    mx = Vector((-1e9, -1e9, -1e9))
+    for m in meshes:
+        for v in m.bound_box:
+            wv = m.matrix_world @ Vector(v)
+            mn.x = min(mn.x, wv.x)
+            mn.y = min(mn.y, wv.y)
+            mn.z = min(mn.z, wv.z)
+            mx.x = max(mx.x, wv.x)
+            mx.y = max(mx.y, wv.y)
+            mx.z = max(mx.z, wv.z)
+    return mn, mx
+
+
 class ActorRig:
-    def __init__(self, name, builder_dict, target_height=2.0):
+    def __init__(self, name, builder_dict, target_height=1.85):
         self.name = name
         self.raw_root = builder_dict["root"]
         self.head_group = builder_dict.get("head_group")
@@ -200,27 +227,19 @@ class ActorRig:
         self.raw_root.rotation_euler = (0, 0, 0)
 
         bpy.context.view_layer.update()
-        meshes = [o for o in walk_descendants(self.raw_root) if o.type == "MESH"]
-        min_z, max_z = 1e9, -1e9
-        for m in meshes:
-            for v in m.bound_box:
-                wv = m.matrix_world @ Vector(v)
-                min_z = min(min_z, wv.z)
-                max_z = max(max_z, wv.z)
-        h = max(0.5, max_z - min_z)
+        mn, mx = world_bbox(self.raw_root)
+        h = max(0.5, mx.z - mn.z)
         s = target_height / h
         old_s = self.raw_root.scale
         self.raw_root.scale = (old_s.x * s, old_s.y * s, old_s.z * s)
         bpy.context.view_layer.update()
-        new_min_z = 1e9
-        for m in meshes:
-            for v in m.bound_box:
-                wv = m.matrix_world @ Vector(v)
-                new_min_z = min(new_min_z, wv.z)
-        if new_min_z < 1e8:
-            self.raw_root.location.z -= new_min_z
+
+        mn2, _ = world_bbox(self.raw_root)
+        if mn2.z < 1e8:
+            self.raw_root.location.z -= mn2.z
         bpy.context.view_layer.update()
 
+        # Detect face direction so rot_z=0 ALWAYS faces -Y
         face_y = -1.0
         for fv in self.face_map.values():
             fobj = fv[0] if isinstance(fv, (list, tuple)) else fv
@@ -237,14 +256,16 @@ class ActorRig:
             bpy.context.view_layer.update()
 
         self.height = target_height
-        self.limbs = {"l_arm": None, "r_arm": None, "l_leg": None, "r_leg": None}
+        self.raw_limbs = {"l_arm": None, "r_arm": None, "l_leg": None, "r_leg": None}
         self._discover_limbs()
-        self.rest = {}
-        for k, o in self.limbs.items():
-            if o:
-                self.rest[k] = tuple(o.rotation_euler)
-        if self.head_group:
-            self.rest["head"] = tuple(self.head_group.rotation_euler)
+
+        # Wrap every limb + head in an exact shoulder/hip/neck pivot so limbs NEVER detach!
+        self.pivots = {}
+        for k, o in self.raw_limbs.items():
+            if o is not None:
+                self.pivots[k] = self._make_joint_pivot(k, o, is_head=False)
+        if self.head_group is not None:
+            self.pivots["head"] = self._make_joint_pivot("head", self.head_group, is_head=True)
 
     def _discover_limbs(self):
         candidates = list(self.raw_root.children)
@@ -254,30 +275,59 @@ class ActorRig:
                 continue
             if "arm" in nm or "sleeve" in nm:
                 if "left" in nm or "_l" in nm or nm.endswith("l"):
-                    self.limbs["l_arm"] = o
+                    self.raw_limbs["l_arm"] = o
                 elif "right" in nm or "_r" in nm or nm.endswith("r"):
-                    self.limbs["r_arm"] = o
+                    self.raw_limbs["r_arm"] = o
             elif "leg" in nm or "pant" in nm:
                 if "left" in nm or "_l" in nm or nm.endswith("l"):
-                    self.limbs["l_leg"] = o
+                    self.raw_limbs["l_leg"] = o
                 elif "right" in nm or "_r" in nm or nm.endswith("r"):
-                    self.limbs["r_leg"] = o
+                    self.raw_limbs["r_leg"] = o
 
-        if any(v is None for v in self.limbs.values()):
+        if any(v is None for v in self.raw_limbs.values()):
             for o in candidates:
-                if o == self.head_group or o in self.limbs.values() or o.type != "MESH":
+                if o == self.head_group or o in self.raw_limbs.values():
                     continue
-                bb = [o.matrix_world @ Vector(v) for v in o.bound_box]
-                cx = sum(v.x for v in bb) / 8.0
-                cz = sum(v.z for v in bb) / 8.0
+                mn, mx = world_bbox(o)
+                if mn.x > 1e8:
+                    continue
+                cx = (mn.x + mx.x) * 0.5
+                cz = (mn.z + mx.z) * 0.5
                 if abs(cx) < 0.14:
                     continue
-                if cz > self.height * 0.48:
+                if cz > self.height * 0.45:
                     key = "r_arm" if cx < 0 else "l_arm"
                 else:
                     key = "r_leg" if cx < 0 else "l_leg"
-                if self.limbs[key] is None:
-                    self.limbs[key] = o
+                if self.raw_limbs[key] is None:
+                    self.raw_limbs[key] = o
+
+    def _make_joint_pivot(self, key, obj, is_head=False):
+        bpy.context.view_layer.update()
+        mn, mx = world_bbox(obj)
+        if mn.x > 1e8:
+            return None
+        cx = (mn.x + mx.x) * 0.5
+        cy = (mn.y + mx.y) * 0.5
+        if is_head:
+            jz = mn.z + 0.02
+        else:
+            # Top of arm/leg = shoulder/hip socket
+            jz = mx.z - (mx.z - mn.z) * 0.14
+
+        pivot = bpy.data.objects.new(f"{self.name}_{key}_Pivot", None)
+        bpy.context.scene.collection.objects.link(pivot)
+        pivot.parent = self.root
+        pivot.location = (cx, cy, jz)
+        pivot.rotation_euler = (0.0, 0.0, 0.0)
+        bpy.context.view_layer.update()
+
+        mw = obj.matrix_world.copy()
+        obj.parent = pivot
+        obj.matrix_parent_inverse = pivot.matrix_world.inverted()
+        obj.matrix_world = mw
+        bpy.context.view_layer.update()
+        return pivot
 
     def set_faces(self, events):
         valid_keys = list(self.face_map.keys())
@@ -301,58 +351,57 @@ class ActorRig:
         key_pose_loc_rot(self.root, frame, loc=loc, rot=(lean_x, 0.0, rot_z), interp=interp)
 
     def pose(self, frame, style="idle", talk_end=None):
+        # Clean shoulder/hip rotations in character space (facing -Y):
+        # -X = swing arm forward/up; -Y (l_arm) / +Y (r_arm) = spread outward
         presets = {
-            "idle":        {"l_arm": (0.05, 0, 0.06),   "r_arm": (0.05, 0, -0.06),  "l_leg": (0, 0, 0),      "r_leg": (0, 0, 0),      "head": (0, 0, 0)},
-            "point":       {"l_arm": (-1.45, 0, 0.12),  "r_arm": (0.12, 0, -0.08),  "l_leg": (0, 0, 0),      "r_leg": (0, 0, 0),      "head": (-0.06, 0, 0.12)},
-            "flex":        {"l_arm": (-2.45, 0, 0.35),  "r_arm": (-2.45, 0, -0.35), "l_leg": (0, 0, 0.06),   "r_leg": (0, 0, -0.06),  "head": (-0.12, 0, 0)},
-            "shove":       {"l_arm": (-1.35, 0, -0.20), "r_arm": (-1.35, 0, 0.20),  "l_leg": (0.12, 0, 0),   "r_leg": (-0.12, 0, 0),  "head": (0.22, 0, 0)},
-            "panic":       {"l_arm": (-2.75, 0, 0.28),  "r_arm": (-2.75, 0, -0.28), "l_leg": (0.15, 0, 0),   "r_leg": (-0.15, 0, 0),  "head": (-0.15, 0, 0)},
-            "yell":        {"l_arm": (-1.75, 0, 0.35),  "r_arm": (-1.65, 0, -0.35), "l_leg": (0.10, 0, 0),   "r_leg": (-0.10, 0, 0),  "head": (-0.10, 0, 0)},
-            "hold_sign":   {"l_arm": (-1.65, 0, -0.10), "r_arm": (-1.65, 0, 0.10),  "l_leg": (0, 0, 0),      "r_leg": (0, 0, 0),      "head": (0, 0, -0.10)},
-            "explain":     {"l_arm": (-1.10, 0, 0.45),  "r_arm": (-1.10, 0, -0.45), "l_leg": (0, 0, 0),      "r_leg": (0, 0, 0),      "head": (0.06, 0, 0.15)},
-            "wash":        {"l_arm": (-1.05, 0, -0.18), "r_arm": (-0.85, 0, 0.18),  "l_leg": (0, 0, 0),      "r_leg": (0, 0, 0),      "head": (0.25, 0, 0)},
-            "crossed":     {"l_arm": (-0.95, 0, -0.55), "r_arm": (-0.95, 0, 0.55),  "l_leg": (0, 0, 0),      "r_leg": (0, 0, 0),      "head": (0.05, 0, 0)},
+            "idle":      {"l_arm": (0.0, -0.05, 0.0),   "r_arm": (0.0, 0.05, 0.0),    "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head": (0, 0, 0)},
+            "point":     {"l_arm": (-1.35, -0.08, 0.0), "r_arm": (0.05, 0.06, 0.0),   "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head": (-0.06, 0, 0.12)},
+            "flex":      {"l_arm": (-2.35, -0.25, 0.0), "r_arm": (-2.35, 0.25, 0.0),  "l_leg": (0, -0.04, 0), "r_leg": (0, 0.04, 0),  "head": (-0.10, 0, 0)},
+            "shove":     {"l_arm": (-1.25, 0.12, 0.0),  "r_arm": (-1.25, -0.12, 0.0), "l_leg": (0.10, 0, 0),  "r_leg": (-0.10, 0, 0), "head": (0.16, 0, 0)},
+            "panic":     {"l_arm": (-2.65, -0.22, 0.0), "r_arm": (-2.65, 0.22, 0.0),  "l_leg": (0.12, 0, 0),  "r_leg": (-0.12, 0, 0), "head": (-0.12, 0, 0)},
+            "yell":      {"l_arm": (-1.65, -0.28, 0.0), "r_arm": (-1.55, 0.28, 0.0),  "l_leg": (0.08, 0, 0),  "r_leg": (-0.08, 0, 0), "head": (-0.08, 0, 0)},
+            "hold_sign": {"l_arm": (-1.40, 0.12, 0.0),  "r_arm": (-1.40, -0.12, 0.0), "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head": (0, 0, -0.08)},
+            "explain":   {"l_arm": (-1.05, -0.35, 0.0), "r_arm": (-1.05, 0.35, 0.0),  "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head": (0.05, 0, 0.12)},
+            "wash":      {"l_arm": (-0.95, 0.14, 0.0),  "r_arm": (-0.80, -0.14, 0.0), "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head": (0.20, 0, 0)},
+            "crossed":   {"l_arm": (-0.85, 0.38, 0.0),  "r_arm": (-0.85, -0.38, 0.0), "l_leg": (0, 0, 0),     "r_leg": (0, 0, 0),     "head": (0.05, 0, 0)},
         }
         p = presets.get(style, presets["idle"])
         for k in ("l_arm", "r_arm", "l_leg", "r_leg"):
-            o = self.limbs.get(k)
-            if o:
-                r0 = self.rest[k]
-                d = p[k]
-                key_pose_loc_rot(o, frame, rot=(r0[0] + d[0], r0[1] + d[1], r0[2] + d[2]), interp="BEZIER")
-        if self.head_group:
-            h0 = self.rest["head"]
+            pv = self.pivots.get(k)
+            if pv:
+                key_pose_loc_rot(pv, frame, rot=p[k], interp="BEZIER")
+        hp = self.pivots.get("head")
+        if hp:
             dh = p["head"]
-            key_pose_loc_rot(self.head_group, frame, rot=(h0[0] + dh[0], h0[1] + dh[1], h0[2] + dh[2]), interp="BEZIER")
+            key_pose_loc_rot(hp, frame, rot=dh, interp="BEZIER")
             if talk_end and talk_end > frame + 10:
                 step = 8
                 f = frame + step
                 flip = 1
                 while f < talk_end:
                     key_pose_loc_rot(
-                        self.head_group,
+                        hp,
                         f,
-                        rot=(h0[0] + dh[0] + 0.09 * flip, h0[1] + dh[1], h0[2] + dh[2] + 0.05 * flip),
+                        rot=(dh[0] + 0.08 * flip, dh[1], dh[2] + 0.05 * flip),
                         interp="BEZIER",
                     )
                     flip *= -1
                     f += step
 
     def walk(self, f0, f1, p0, p1, rot_z):
-        steps = max(2, (f1 - f0) // 7)
+        steps = max(2, (f1 - f0) // 6)
         for i in range(steps + 1):
             t = i / steps
             f = int(round(f0 + t * (f1 - f0)))
             x = p0[0] + (p1[0] - p0[0]) * t
             y = p0[1] + (p1[1] - p0[1]) * t
-            bob = abs(math.sin(i * math.pi * 0.5)) * 0.08
-            self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.06, interp="LINEAR")
-            sw = 0.55 * (1 if i % 2 == 0 else -1) if i < steps else 0.0
-            for k, sign in (("l_leg", 1), ("r_leg", -1), ("l_arm", -0.7), ("r_arm", 0.7)):
-                o = self.limbs.get(k)
-                if o:
-                    r0 = self.rest[k]
-                    key_pose_loc_rot(o, f, rot=(r0[0] + sw * sign, r0[1], r0[2]), interp="BEZIER")
+            bob = abs(math.sin(i * math.pi * 0.5)) * 0.07
+            self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.05, interp="LINEAR")
+            sw = 0.50 * (1 if i % 2 == 0 else -1) if i < steps else 0.0
+            for k, sign in (("l_leg", 1), ("r_leg", -1), ("l_arm", -0.65), ("r_arm", 0.65)):
+                pv = self.pivots.get(k)
+                if pv:
+                    key_pose_loc_rot(pv, f, rot=(sw * sign, 0.0, 0.0), interp="BEZIER")
 
 
 def build_kitchen():
@@ -385,6 +434,7 @@ def build_kitchen():
     add_box("RightWallTop", (4.4, 0.4, 3.35), (0.18, 1.9, 1.0), m_wall)
     add_box("Ceiling", (0, -0.5, 3.85), (9.2, 8.2, 0.12), m_ceil)
 
+    # Door opens OUTWARD (+1.65 rad) so characters walk cleanly through doorway!
     door_pivot = bpy.data.objects.new("DoorPivot", None)
     bpy.context.scene.collection.objects.link(door_pivot)
     door_pivot.location = (4.3, 1.3, 0.0)
@@ -405,8 +455,8 @@ def build_kitchen():
     add_box("UpperCabR", (3.1, 2.88, 2.85), (1.35, 0.55, 0.95), m_cab)
 
     add_box("SinkBasin", (2.25, 2.55, 1.035), (0.95, 0.65, 0.03), m_metal)
-    add_cyl("FaucetStem", (2.25, 2.90, 1.24), 0.035, 0.42, m_metal)
-    add_cyl("FaucetSpout", (2.25, 2.75, 1.42), 0.03, 0.30, m_metal, rot=(math.pi / 2, 0, 0))
+    add_cyl("FaucetStem", (2.25, 2.90, 1.24), 0.035, 0.42, m_metal, smooth=True)
+    add_cyl("FaucetSpout", (2.25, 2.75, 1.42), 0.03, 0.30, m_metal, rot=(math.pi / 2, 0, 0), smooth=True)
 
     add_box("OvenBody", (0.0, 2.60, 0.50), (1.12, 1.08, 1.00), m_metal)
     add_box("OvenTop", (0.0, 2.60, 1.02), (1.14, 1.10, 0.05), m_dark_metal)
@@ -461,7 +511,7 @@ def build_kitchen():
 
 
 def build_props(brother, hero, kitchen):
-    m_white = make_mat("ChefWhite", (0.98, 0.98, 1.0), rough=0.5)
+    m_white = make_mat("ChefWhite", (0.98, 0.98, 1.0), rough=0.45)
     m_bread = make_mat("BreadGold", (0.86, 0.62, 0.28), rough=0.6)
     m_burnt = make_mat("BurntBlack", (0.07, 0.06, 0.06), rough=0.85)
     m_crust = make_mat("BurntCrust", (0.16, 0.12, 0.09), rough=0.8)
@@ -469,25 +519,26 @@ def build_props(brother, hero, kitchen):
     m_cheese = make_mat("RawPizzaCheese", (0.98, 0.84, 0.28), rough=0.45)
     m_pep = make_mat("Pepperoni", (0.82, 0.16, 0.12), rough=0.4)
     m_yellow = make_mat("CartoonSpark", (1.0, 0.88, 0.12), rough=0.2, emit=1.6)
-    m_smoke = make_mat("CartoonSmoke", (0.82, 0.84, 0.88), rough=0.85)
+    m_smoke = make_mat("CartoonSmoke", (0.84, 0.86, 0.90), rough=0.8)
     m_plate = make_mat("PlateWhite", (0.96, 0.97, 0.99), rough=0.2)
     m_bubble = make_mat("SoapBubble", (0.62, 0.88, 1.0), rough=0.1, emit=0.5)
     m_wood = make_mat("SignStick", (0.64, 0.42, 0.20), rough=0.5)
 
+    # Smooth Chef Hat parented to Brother's head pivot (so it bobs with his head!)
     chef_hat = bpy.data.objects.new("ChefHat", None)
     bpy.context.scene.collection.objects.link(chef_hat)
     chef_hat.parent = brother.root
     chef_hat.location = (0, 0, brother.height + 0.02)
-    add_cyl("ChefBand", (0, 0, 0.16), 0.30, 0.32, m_white, parent=chef_hat)
+    add_cyl("ChefBand", (0, 0, 0.16), 0.30, 0.32, m_white, verts=28, parent=chef_hat, smooth=True)
     for ang in range(6):
         a = ang * math.tau / 6.0
-        add_sphere(f"ChefPuff_{ang}", (math.cos(a) * 0.18, math.sin(a) * 0.18, 0.42), 0.22, m_white, parent=chef_hat)
-    add_sphere("ChefTop", (0, 0, 0.48), 0.24, m_white, parent=chef_hat)
+        add_sphere(f"ChefPuff_{ang}", (math.cos(a) * 0.18, math.sin(a) * 0.18, 0.42), 0.22, m_white, parent=chef_hat, smooth=True)
+    add_sphere("ChefTop", (0, 0, 0.48), 0.24, m_white, parent=chef_hat, smooth=True)
 
     loaf = bpy.data.objects.new("BreadLoaf", None)
     bpy.context.scene.collection.objects.link(loaf)
     add_box("LoafBase", (0, 0, 0), (0.36, 0.28, 0.62), m_bread, parent=loaf)
-    add_sphere("LoafCap", (0, 0, 0.31), 0.21, m_bread, scale=(1.0, 0.8, 0.6), parent=loaf)
+    add_sphere("LoafCap", (0, 0, 0.31), 0.21, m_bread, scale=(1.0, 0.8, 0.6), parent=loaf, smooth=True)
 
     toasts = []
     for i in range(5):
@@ -497,7 +548,7 @@ def build_props(brother, hero, kitchen):
 
     sparks = []
     for i in range(12):
-        sp = add_sphere(f"Spark_{i}", (-1.35, 2.42, 2.1), 0.11, m_yellow)
+        sp = add_sphere(f"Spark_{i}", (-1.35, 2.42, 2.1), 0.11, m_yellow, smooth=True)
         sparks.append(sp)
 
     boom_png = render_sign_png("boom_badge.png", [("BOOM!", 210)], bg=(255, 225, 35), border=(225, 30, 20), colors=[(225, 20, 15)], size=(900, 420))
@@ -508,10 +559,10 @@ def build_props(brother, hero, kitchen):
 
     raw_pizza = bpy.data.objects.new("RawPizza", None)
     bpy.context.scene.collection.objects.link(raw_pizza)
-    add_cyl("RawPizzaBase", (0, 0, 0), 0.34, 0.05, m_bread, parent=raw_pizza)
-    add_cyl("RawPizzaCheese", (0, 0, 0.03), 0.29, 0.02, m_cheese, parent=raw_pizza)
+    add_cyl("RawPizzaBase", (0, 0, 0), 0.34, 0.05, m_bread, parent=raw_pizza, smooth=True)
+    add_cyl("RawPizzaCheese", (0, 0, 0.03), 0.29, 0.02, m_cheese, parent=raw_pizza, smooth=True)
     for px, py in ((-0.12, 0.08), (0.11, 0.10), (0.0, -0.12), (-0.11, -0.09), (0.13, -0.06)):
-        add_cyl(f"Pep_{px}_{py}", (px, py, 0.045), 0.05, 0.015, m_pep, parent=raw_pizza)
+        add_cyl(f"Pep_{px}_{py}", (px, py, 0.045), 0.05, 0.015, m_pep, parent=raw_pizza, smooth=True)
 
     rng = random.Random(42)
     pizzas = []
@@ -519,10 +570,10 @@ def build_props(brother, hero, kitchen):
     for i in range(50):
         p = bpy.data.objects.new(f"BurntPizza_{i}", None)
         bpy.context.scene.collection.objects.link(p)
-        add_cyl(f"BP_Disc_{i}", (0, 0, 0), 0.30, 0.055, m_burnt, verts=14, parent=p)
-        add_cyl(f"BP_Rim_{i}", (0, 0, 0.02), 0.26, 0.025, m_crust, verts=12, parent=p)
+        add_cyl(f"BP_Disc_{i}", (0, 0, 0), 0.30, 0.055, m_burnt, verts=18, parent=p, smooth=True)
+        add_cyl(f"BP_Rim_{i}", (0, 0, 0.02), 0.26, 0.025, m_crust, verts=16, parent=p, smooth=True)
         if i % 3 == 0:
-            add_sphere(f"BP_Emb_{i}", (0.08, -0.05, 0.04), 0.04, m_ember, parent=p)
+            add_sphere(f"BP_Emb_{i}", (0.08, -0.05, 0.04), 0.04, m_ember, parent=p, smooth=True)
         if i < 24:
             ang = rng.uniform(0, math.tau)
             rad = rng.uniform(0.05, 0.85)
@@ -530,8 +581,8 @@ def build_props(brother, hero, kitchen):
             ty = 0.85 + math.sin(ang) * rad * 0.75
             tz = 0.04 + (i % 7) * 0.075
         else:
-            tx = rng.uniform(-2.2, 2.2)
-            ty = rng.uniform(-0.8, 1.85)
+            tx = rng.uniform(-2.1, 2.1)
+            ty = rng.uniform(-0.6, 1.85)
             tz = 0.04 + rng.uniform(0.0, 0.14)
         rot = (rng.uniform(-0.28, 0.28), rng.uniform(-0.28, 0.28), rng.uniform(0, math.tau))
         pizzas.append(p)
@@ -540,7 +591,7 @@ def build_props(brother, hero, kitchen):
     smokes = []
     smoke_locs = [(-1.8, 2.0, 3.2), (-0.4, 2.1, 3.3), (0.9, 2.0, 3.15), (1.9, 1.7, 3.25), (-0.9, 1.1, 3.35), (0.6, 0.9, 3.3)]
     for i, sl in enumerate(smoke_locs):
-        s = add_sphere(f"Smoke_{i}", sl, 0.42 + (i % 2) * 0.12, m_smoke, scale=(1.3, 1.0, 0.75))
+        s = add_sphere(f"Smoke_{i}", sl, 0.42 + (i % 2) * 0.12, m_smoke, scale=(1.3, 1.0, 0.75), smooth=True)
         smokes.append(s)
 
     hero_sign_png = render_sign_png(
@@ -554,7 +605,7 @@ def build_props(brother, hero, kitchen):
     )
     hero_sign = bpy.data.objects.new("HeroDidItSign", None)
     bpy.context.scene.collection.objects.link(hero_sign)
-    add_cyl("SignStick", (0, 0, -0.65), 0.04, 1.1, m_wood, parent=hero_sign)
+    add_cyl("SignStick", (0, 0, -0.65), 0.04, 1.1, m_wood, parent=hero_sign, smooth=True)
     add_sign_panel("HeroDidItBoard", (0, 0, 0.18), 1.05, 0.70, hero_sign_png, parent=hero_sign, backing_mat=m_wood)
 
     dishes = bpy.data.objects.new("DishTower", None)
@@ -562,9 +613,9 @@ def build_props(brother, hero, kitchen):
     dishes.location = (2.25, 2.50, 1.06)
     for stack_x, count in ((-0.32, 14), (0.0, 18), (0.34, 12)):
         for j in range(count):
-            add_cyl(f"Plate_{stack_x}_{j}", (stack_x + math.sin(j) * 0.02, 0, j * 0.055), 0.17, 0.035, m_plate, verts=14, parent=dishes)
+            add_cyl(f"Plate_{stack_x}_{j}", (stack_x + math.sin(j) * 0.02, 0, j * 0.055), 0.17, 0.035, m_plate, verts=18, parent=dishes, smooth=True)
     for b_idx, (bx, by, bz, br) in enumerate([(-0.4, -0.3, 0.6, 0.08), (0.35, -0.25, 0.9, 0.10), (-0.1, -0.35, 1.15, 0.07), (0.2, -0.4, 0.45, 0.09), (0.0, -0.2, 1.35, 0.11)]):
-        add_sphere(f"Bubble_{b_idx}", (bx, by, bz), br, m_bubble, parent=dishes)
+        add_sphere(f"Bubble_{b_idx}", (bx, by, bz), br, m_bubble, parent=dishes, smooth=True)
 
     return {
         "chef_hat": chef_hat,
@@ -652,199 +703,231 @@ def animate_episode(hero, brother, gf, kitchen, props, cam, cdata, tgt):
     key_pose_loc_rot(kitchen["door_pivot"], 1, rot=(0, 0, 0), interp="CONSTANT")
     key_pose_loc_rot(kitchen["oven_door"], 1, rot=(0, 0, 0), interp="CONSTANT")
 
+    # ---------- EXACT AUDIO-LOCKED CHOREOGRAPHY ----------
+    # S01 (0.0 - 2.65s): "My girlfriend left me and my brother alone for 10 minutes."
     gf.place(sec(0.0), (0.0, 0.95, 0.0), rot_z=0.0)
-    hero.place(sec(0.0), (-1.05, 0.25, 0.0), rot_z=0.25)
-    brother.place(sec(0.0), (1.05, 0.25, 0.0), rot_z=-0.25)
-    gf.pose(sec(0.0), "idle", talk_end=sec(3.4))
+    hero.place(sec(0.0), (-1.10, 0.25, 0.0), rot_z=0.25)
+    brother.place(sec(0.0), (1.10, 0.25, 0.0), rot_z=-0.25)
+    gf.pose(sec(0.0), "idle", talk_end=sec(2.5))
     hero.pose(sec(0.0), "idle")
     brother.pose(sec(0.0), "idle")
 
-    gf.place(sec(3.5), (-0.75, 1.35, 0.0), rot_z=0.35)
-    gf.pose(sec(3.6), "point", talk_end=sec(6.4))
+    # S02 (2.65 - 5.55s): "She hung a giant sign in the kitchen. Rule one: no cooking."
+    # Move Hero & Brother cleanly out of camera lane!
+    hero.place(sec(2.65), (-2.9, 0.2, 0.0), rot_z=0.5)
+    brother.place(sec(2.65), (1.8, 0.3, 0.0), rot_z=-0.5)
+    gf.place(sec(2.65), (-0.45, 1.45, 0.0), rot_z=0.35)
+    gf.pose(sec(2.7), "point", talk_end=sec(5.4))
 
-    gf.place(sec(6.5), (-0.55, 1.45, 0.0), rot_z=-0.55)
-    gf.pose(sec(6.6), "point", talk_end=sec(9.4))
+    # S03 (5.55 - 7.75s): "Rule two: do not touch the toaster."
+    gf.place(sec(5.55), (-0.40, 1.50, 0.0), rot_z=-0.45)
+    gf.pose(sec(5.6), "point", talk_end=sec(7.6))
 
-    key_pose_loc_rot(kitchen["door_pivot"], sec(9.6), rot=(0, 0, 0), interp="BEZIER")
-    key_pose_loc_rot(kitchen["door_pivot"], sec(10.3), rot=(0, 0, -1.65), interp="BEZIER")
-    key_pose_loc_rot(kitchen["door_pivot"], sec(12.2), rot=(0, 0, 0), interp="BEZIER")
-    gf.walk(sec(9.5), sec(12.0), (1.4, 0.5, 0.0), (4.8, 0.4, 0.0), rot_z=math.pi / 2)
-    gf.place(sec(12.4), (6.5, 0.4, 0.0), rot_z=math.pi / 2)
-    hero.place(sec(9.5), (-1.5, 0.4, 0.0), rot_z=0.75)
-    brother.place(sec(9.5), (0.1, 0.6, 0.0), rot_z=0.35)
-    hero.pose(sec(9.6), "point")
-    brother.pose(sec(9.6), "idle")
+    # S04 (7.75 - 9.65s): "The second she walked out," -> Door swings OUTWARD (+1.65)!
+    key_pose_loc_rot(kitchen["door_pivot"], sec(7.75), rot=(0, 0, 0), interp="BEZIER")
+    key_pose_loc_rot(kitchen["door_pivot"], sec(8.25), rot=(0, 0, 1.65), interp="BEZIER")
+    key_pose_loc_rot(kitchen["door_pivot"], sec(9.55), rot=(0, 0, 0), interp="BEZIER")
+    gf.walk(sec(7.75), sec(9.35), (1.6, 0.45, 0.0), (5.0, 0.45, 0.0), rot_z=math.pi / 2)
+    gf.place(sec(9.60), (6.5, 0.45, 0.0), rot_z=math.pi / 2)
+    hero.place(sec(7.75), (-1.5, 0.4, 0.0), rot_z=0.75)
+    brother.place(sec(7.75), (0.1, 0.6, 0.0), rot_z=0.35)
+    hero.pose(sec(7.8), "idle")
+    brother.pose(sec(7.8), "idle")
 
-    brother.place(sec(12.5), (-0.3, 0.9, 0.0), rot_z=0.0)
-    hero.place(sec(12.5), (-2.1, 0.5, 0.0), rot_z=0.55)
-    pop_visible(props["chef_hat"], sec(13.1), target_scale=(1, 1, 1))
-    brother.pose(sec(13.1), "flex", talk_end=sec(15.4))
-    brother.pose(sec(15.6), "explain", talk_end=sec(18.4))
-    hero.pose(sec(15.6), "idle")
+    # S05 (9.65 - 11.55s): "my brother put on a chef hat."
+    brother.place(sec(9.65), (-0.3, 0.9, 0.0), rot_z=0.0)
+    hero.place(sec(9.65), (-2.4, 0.5, 0.0), rot_z=0.55)
+    pop_visible(props["chef_hat"], sec(10.0), target_scale=(1, 1, 1))
+    brother.pose(sec(10.0), "flex", talk_end=sec(11.4))
 
-    brother.place(sec(18.5), (-1.35, 1.55, 0.0), rot_z=math.pi)
-    hero.place(sec(18.5), (0.45, 0.85, 0.0), rot_z=-2.1)
-    brother.pose(sec(18.6), "shove")
-    hero.pose(sec(18.6), "crossed")
-    pop_visible(props["loaf"], sec(18.6), frame_off=sec(22.0), target_scale=(1, 1, 1))
-    key_pose_loc_rot(props["loaf"], sec(18.7), loc=(-1.35, 2.42, 2.05), interp="BEZIER")
-    key_pose_loc_rot(props["loaf"], sec(20.6), loc=(-1.35, 2.42, 1.58), interp="BEZIER")
-    key_pose_loc_rot(props["loaf"], sec(21.6), loc=(-1.35, 2.42, 1.44), interp="BEZIER")
+    # S06 (11.55 - 14.30s): "He said, Bro, I'm making gourmet toast."
+    brother.pose(sec(11.6), "explain", talk_end=sec(14.1))
+    hero.pose(sec(11.6), "crossed")
 
-    brother.place(sec(22.0), (-0.15, 1.50, 0.0), rot_z=-1.15)
-    brother.pose(sec(22.1), "idle")
+    # S07 (14.30 - 17.60s): "He shoved an entire loaf of bread inside."
+    brother.place(sec(14.30), (-1.35, 1.55, 0.0), rot_z=math.pi)
+    hero.place(sec(14.30), (0.85, 0.85, 0.0), rot_z=-2.1)
+    brother.pose(sec(14.4), "shove")
+    hero.pose(sec(14.4), "crossed")
+    pop_visible(props["loaf"], sec(14.35), frame_off=sec(17.60), target_scale=(1, 1, 1))
+    key_pose_loc_rot(props["loaf"], sec(14.45), loc=(-1.35, 2.42, 2.05), interp="BEZIER")
+    key_pose_loc_rot(props["loaf"], sec(16.20), loc=(-1.35, 2.42, 1.58), interp="BEZIER")
+    key_pose_loc_rot(props["loaf"], sec(17.30), loc=(-1.35, 2.42, 1.44), interp="BEZIER")
+
+    # S08 (17.60 - 19.95s): "The toaster started shaking like a rocket."
+    brother.place(sec(17.60), (0.25, 1.45, 0.0), rot_z=-1.15)
+    brother.pose(sec(17.65), "idle")
     t_obj = kitchen["toaster"]
     base_t = Vector((-1.35, 2.42, 1.03))
-    for f in range(sec(22.0), sec(25.0), 2):
-        amp = 0.05 + 0.07 * ((f - sec(22.0)) / max(1, sec(25.0) - sec(22.0)))
+    for f in range(sec(17.60), sec(19.95), 2):
+        amp = 0.05 + 0.07 * ((f - sec(17.60)) / max(1, sec(19.95) - sec(17.60)))
         dx = math.sin(f * 2.3) * amp
         dy = math.cos(f * 3.1) * amp * 0.6
         dz = abs(math.sin(f * 1.9)) * amp * 0.8
         key_pose_loc_rot(t_obj, f, loc=(base_t.x + dx, base_t.y + dy, base_t.z + dz), rot=(dx * 1.5, dy * 1.5, 0), interp="LINEAR")
-    key_pose_loc_rot(t_obj, sec(25.2), loc=tuple(base_t), rot=(0, 0, 0), interp="CONSTANT")
+    key_pose_loc_rot(t_obj, sec(20.05), loc=tuple(base_t), rot=(0, 0, 0), interp="CONSTANT")
 
-    brother.place(sec(25.0), (-0.1, 0.9, 0.0), rot_z=-0.5)
-    hero.place(sec(25.0), (1.45, 0.5, 0.0), rot_z=-0.8)
-    hero.pose(sec(25.1), "panic")
-    brother.pose(sec(25.1), "idle")
-    pop_visible(props["ceiling_hole"], sec(25.6), target_scale=(1, 1, 1))
-    pop_visible(props["boom_badge"], sec(25.1), frame_off=sec(28.4), target_scale=(1, 1, 1))
+    # S09 (19.95 - 23.45s): "BOOM! Five burnt slices blasted straight through the ceiling."
+    brother.place(sec(19.95), (0.05, 0.95, 0.0), rot_z=-0.5)
+    hero.place(sec(19.95), (1.55, 0.55, 0.0), rot_z=-0.8)
+    hero.pose(sec(20.0), "panic")
+    brother.pose(sec(20.0), "idle")
+    pop_visible(props["ceiling_hole"], sec(20.4), target_scale=(1, 1, 1))
+    pop_visible(props["boom_badge"], sec(20.0), frame_off=sec(23.40), target_scale=(1, 1, 1))
     for i, toast in enumerate(props["toasts"]):
-        f_go = sec(25.1) + i * 2
-        pop_visible(toast, f_go, frame_off=sec(28.4), target_scale=(1, 1, 1))
+        f_go = sec(20.0) + i * 2
+        pop_visible(toast, f_go, frame_off=sec(23.40), target_scale=(1, 1, 1))
         key_pose_loc_rot(toast, f_go, loc=(-1.35 + (i - 2) * 0.10, 2.42, 1.45), interp="BEZIER")
-        key_pose_loc_rot(toast, f_go + 16, loc=(-1.35 + (i - 2) * 0.22, 2.42, 3.85 + i * 0.15), interp="BEZIER")
+        key_pose_loc_rot(toast, f_go + 14, loc=(-1.35 + (i - 2) * 0.22, 2.42, 3.85 + i * 0.15), interp="BEZIER")
     for i, sp in enumerate(props["sparks"]):
         ang = i * math.tau / len(props["sparks"])
-        pop_visible(sp, sec(25.2), frame_off=sec(28.3), target_scale=(1, 1, 1))
-        key_pose_loc_rot(sp, sec(25.2), loc=(-1.35, 2.35, 1.85), interp="BEZIER")
-        key_pose_loc_rot(sp, sec(26.3), loc=(-1.35 + math.cos(ang) * 1.2, 2.25, 2.55 + math.sin(ang) * 1.1), interp="BEZIER")
+        pop_visible(sp, sec(20.05), frame_off=sec(23.35), target_scale=(1, 1, 1))
+        key_pose_loc_rot(sp, sec(20.05), loc=(-1.35, 2.35, 1.85), interp="BEZIER")
+        key_pose_loc_rot(sp, sec(21.1), loc=(-1.35 + math.cos(ang) * 1.2, 2.25, 2.55 + math.sin(ang) * 1.1), interp="BEZIER")
 
-    brother.place(sec(28.5), (0.0, 1.1, 0.0), rot_z=0.0)
-    brother.pose(sec(28.6), "hold_sign", talk_end=sec(30.9))
-    pop_visible(props["raw_pizza"], sec(28.6), frame_off=sec(31.0), target_scale=(1, 1, 1))
-    key_pose_loc_rot(props["raw_pizza"], sec(28.6), loc=(0.0, 0.55, 1.25), rot=(0.25, 0, 0), interp="CONSTANT")
+    # S10 (23.45 - 25.35s): "Then he tried making pizza."
+    brother.place(sec(23.45), (0.0, 1.1, 0.0), rot_z=0.0)
+    brother.pose(sec(23.5), "hold_sign", talk_end=sec(25.25))
+    pop_visible(props["raw_pizza"], sec(23.5), frame_off=sec(25.35), target_scale=(1, 1, 1))
+    key_pose_loc_rot(props["raw_pizza"], sec(23.5), loc=(0.0, 0.52, 1.18), rot=(0.25, 0, 0), interp="CONSTANT")
 
-    brother.place(sec(31.0), (0.65, 1.55, 0.0), rot_z=2.55)
-    brother.pose(sec(31.1), "shove")
-    for f in range(sec(31.5), sec(34.0), 8):
+    # S11 (25.35 - 28.05s): "He turned the oven up to 9,000 degrees."
+    brother.place(sec(25.35), (0.95, 1.55, 0.0), rot_z=2.35)
+    brother.pose(sec(25.4), "shove")
+    for f in range(sec(25.7), sec(28.0), 8):
         s_p = 1.08 if ((f // 8) % 2 == 0) else 1.0
         key_pose_loc_rot(kitchen["oven_panel"], f, scale=(s_p, s_p, s_p), interp="BEZIER")
-    key_pose_loc_rot(kitchen["oven_panel"], sec(34.1), scale=(1, 1, 1), interp="CONSTANT")
+    key_pose_loc_rot(kitchen["oven_panel"], sec(28.05), scale=(1, 1, 1), interp="CONSTANT")
 
-    brother.place(sec(34.0), (-0.45, 1.45, 0.0), rot_z=0.2)
-    pop_visible(props["beep_badge"], sec(34.2), frame_off=sec(37.0), target_scale=(1, 1, 1))
+    # S12 (28.05 - 31.15s): "Smoke filled the room, the fire alarm started screaming,"
+    brother.place(sec(28.05), (-0.85, 1.45, 0.0), rot_z=0.2)
+    hero.place(sec(28.05), (1.35, 0.85, 0.0), rot_z=0.0)
+    hero.pose(sec(28.1), "panic")
+    pop_visible(props["beep_badge"], sec(28.2), frame_off=sec(31.10), target_scale=(1, 1, 1))
     for i, sm in enumerate(props["smokes"]):
-        pop_visible(sm, sec(34.1) + i * 4, frame_off=sec(46.0), target_scale=(1.3, 1.0, 0.75))
-    for f in range(sec(34.0), sec(37.0), 5):
+        pop_visible(sm, sec(28.1) + i * 4, frame_off=sec(44.5), target_scale=(1.3, 1.0, 0.75))
+    for f in range(sec(28.05), sec(31.15), 5):
         s_a = 1.45 if ((f // 5) % 2 == 0) else 0.9
         key_pose_loc_rot(kitchen["alarm_bulb"], f, scale=(s_a, s_a, s_a), interp="CONSTANT")
 
-    key_pose_loc_rot(kitchen["oven_door"], sec(37.0), rot=(0, 0, 0), interp="BEZIER")
-    key_pose_loc_rot(kitchen["oven_door"], sec(37.3), rot=(1.35, 0, 0), interp="BEZIER")
-    hero.place(sec(37.0), (-2.1, -0.35, 0.0), rot_z=0.55)
-    brother.place(sec(37.0), (2.15, -0.15, 0.0), rot_z=-0.55)
-    hero.pose(sec(37.1), "panic")
-    brother.pose(sec(37.1), "idle")
+    # S13 (31.15 - 34.45s): "and 50 burnt black pizzas exploded out onto the floor."
+    key_pose_loc_rot(kitchen["oven_door"], sec(31.15), rot=(0, 0, 0), interp="BEZIER")
+    key_pose_loc_rot(kitchen["oven_door"], sec(31.45), rot=(1.35, 0, 0), interp="BEZIER")
+    hero.place(sec(31.15), (-2.1, -0.35, 0.0), rot_z=0.55)
+    brother.place(sec(31.15), (2.15, -0.15, 0.0), rot_z=-0.55)
+    hero.pose(sec(31.2), "panic")
+    brother.pose(sec(31.2), "idle")
     for i, (pz, (tloc, trot)) in enumerate(zip(props["pizzas"], props["pizza_targets"])):
-        f_out = sec(37.1) + (i % 14) * 2
+        f_out = sec(31.2) + (i % 14) * 2
         pop_visible(pz, f_out, target_scale=(1, 1, 1))
         key_pose_loc_rot(pz, f_out, loc=(0.0, 1.95, 0.55), rot=(0, 0, 0), interp="BEZIER")
         key_pose_loc_rot(pz, f_out + 8, loc=(tloc[0] * 0.6, (1.95 + tloc[1]) * 0.5, 1.35 + (i % 5) * 0.22), rot=trot, interp="BEZIER")
         key_pose_loc_rot(pz, f_out + 18, loc=tloc, rot=trot, interp="BEZIER")
 
-    hero.place(sec(40.5), (-1.95, -0.35, 0.0), rot_z=0.45, lean_x=0.14)
-    hero.pose(sec(40.6), "yell", talk_end=sec(43.4))
+    # S14 (34.45 - 37.25s): "I yelled, Bro, the kitchen looks like a volcano!"
+    hero.place(sec(34.45), (-1.95, -0.35, 0.0), rot_z=0.45, lean_x=0.10)
+    hero.pose(sec(34.5), "yell", talk_end=sec(37.15))
 
-    brother.place(sec(43.5), (1.95, -0.15, 0.0), rot_z=-0.25)
-    brother.pose(sec(43.6), "idle")
+    # S15 (37.25 - 39.15s): "He didn't even blink."
+    brother.place(sec(37.25), (1.95, -0.15, 0.0), rot_z=-0.25)
+    brother.pose(sec(37.3), "idle")
 
-    key_pose_loc_rot(kitchen["door_pivot"], sec(45.5), rot=(0, 0, 0), interp="BEZIER")
-    key_pose_loc_rot(kitchen["door_pivot"], sec(46.2), rot=(0, 0, -1.35), interp="BEZIER")
-    gf.walk(sec(45.6), sec(47.3), (4.5, 0.35, 0.0), (2.25, -0.25, 0.0), rot_z=-math.pi / 2)
-    gf.place(sec(47.4), (2.25, -0.25, 0.0), rot_z=-1.10)
-    gf.pose(sec(47.5), "crossed")
+    # S16 (39.15 - 44.25s): "Just then, the front door opened. My girlfriend walked in and stared at the mountain of burnt pizzas."
+    # Keep Brother cleanly away from GF's walking lane!
+    brother.place(sec(39.15), (0.85, 0.75, 0.0), rot_z=-0.25)
+    key_pose_loc_rot(kitchen["door_pivot"], sec(39.15), rot=(0, 0, 0), interp="BEZIER")
+    key_pose_loc_rot(kitchen["door_pivot"], sec(39.85), rot=(0, 0, 1.65), interp="BEZIER")
+    gf.walk(sec(39.3), sec(41.4), (4.8, 0.40, 0.0), (2.65, 0.20, 0.0), rot_z=-math.pi / 2)
+    gf.place(sec(41.5), (2.65, 0.20, 0.0), rot_z=-1.15)
+    gf.pose(sec(41.6), "crossed")
 
-    hero.place(sec(48.5), (-1.75, -0.55, 0.0), rot_z=0.2)
-    hero.pose(sec(48.6), "explain", talk_end=sec(50.4))
+    # S17 (44.25 - 46.15s): "Before I could say a word,"
+    hero.place(sec(44.25), (-1.75, -0.55, 0.0), rot_z=0.2)
+    hero.pose(sec(44.3), "explain", talk_end=sec(46.05))
 
-    hero.place(sec(50.5), (-0.85, -0.45, 0.0), rot_z=0.10)
-    brother.place(sec(50.5), (0.55, -0.45, 0.0), rot_z=0.0)
-    gf.place(sec(50.5), (2.35, -0.25, 0.0), rot_z=-1.35)
-    brother.pose(sec(50.6), "hold_sign")
-    hero.pose(sec(50.6), "panic")
-    pop_visible(props["hero_sign"], sec(50.6), frame_off=sec(53.0), target_scale=(1, 1, 1))
-    key_pose_loc_rot(props["hero_sign"], sec(50.6), loc=(0.35, -1.05, 1.02), rot=(0, 0, 0), interp="CONSTANT")
+    # S18 (46.15 - 50.80s): "my brother held up a giant sign: HERO DID IT!"
+    hero.place(sec(46.15), (-0.95, -0.45, 0.0), rot_z=0.10)
+    brother.place(sec(46.15), (0.55, -0.45, 0.0), rot_z=0.0)
+    gf.place(sec(46.15), (2.55, -0.15, 0.0), rot_z=-1.35)
+    brother.pose(sec(46.2), "hold_sign")
+    hero.pose(sec(46.2), "panic")
+    pop_visible(props["hero_sign"], sec(46.5), frame_off=sec(50.80), target_scale=(1, 1, 1))
+    key_pose_loc_rot(props["hero_sign"], sec(46.5), loc=(0.35, -1.05, 1.02), rot=(0, 0, 0), interp="CONSTANT")
 
-    key_pose_loc_rot(kitchen["oven_door"], sec(53.0), rot=(0, 0, 0), interp="CONSTANT")
-    pop_visible(props["dishes"], sec(53.0), target_scale=(1, 1, 1))
-    hero.place(sec(53.0), (2.25, 1.48, 0.0), rot_z=math.pi)
-    brother.place(sec(53.0), (-0.85, -0.45, 0.0), rot_z=0.35)
-    gf.place(sec(53.0), (6.5, 0.4, 0.0), rot_z=0.0)
-    hero.pose(sec(53.1), "wash")
-    brother.pose(sec(53.1), "flex")
-    hero.place(sec(55.0), (2.25, 1.48, 0.0), rot_z=0.25)
-    hero.pose(sec(55.1), "explain", talk_end=sec(56.7))
+    # S19 (50.80 - 53.60s): "Now I have to wash dishes for a year."
+    key_pose_loc_rot(kitchen["oven_door"], sec(50.80), rot=(0, 0, 0), interp="CONSTANT")
+    pop_visible(props["dishes"], sec(50.80), target_scale=(1, 1, 1))
+    hero.place(sec(50.80), (2.25, 1.48, 0.0), rot_z=math.pi)
+    brother.place(sec(50.80), (-0.85, -0.45, 0.0), rot_z=0.35)
+    gf.place(sec(50.80), (6.5, 0.4, 0.0), rot_z=0.0)
+    hero.pose(sec(50.9), "wash")
+    brother.pose(sec(50.9), "flex")
 
+    # S20 (53.60 - 56.85s): "Comment what you'd do if your brother did this."
+    hero.place(sec(53.60), (2.25, 1.48, 0.0), rot_z=0.25)
+    hero.pose(sec(53.7), "explain", talk_end=sec(56.7))
+
+    # ---------- NON-STOP XENOST FACE SWAPS (AUDIO-SYNCED) ----------
     hero.set_faces([
         (sec(0.0), "smile"),
-        (sec(6.5), "nervous"),
-        (sec(12.5), "disbelief"),
-        (sec(18.5), "disbelief"),
-        (sec(22.0), "surprised"),
-        (sec(25.0), "shocked"),
-        (sec(37.0), "roar"),
-        (sec(40.5), "angry"),
-        (sec(45.5), "nervous"),
-        (sec(48.5), "nervous"),
-        (sec(50.5), "shocked"),
-        (sec(53.0), "sad"),
-        (sec(55.0), "disbelief"),
+        (sec(5.55), "nervous"),
+        (sec(9.65), "disbelief"),
+        (sec(14.30), "disbelief"),
+        (sec(17.60), "surprised"),
+        (sec(19.95), "shocked"),
+        (sec(31.15), "roar"),
+        (sec(34.45), "angry"),
+        (sec(39.15), "nervous"),
+        (sec(44.25), "nervous"),
+        (sec(46.50), "shocked"),
+        (sec(50.80), "sad"),
+        (sec(53.60), "disbelief"),
     ])
     brother.set_faces([
         (sec(0.0), "smirk"),
-        (sec(9.5), "evil"),
-        (sec(12.5), "cool"),
-        (sec(15.5), "laugh"),
-        (sec(18.5), "evil"),
-        (sec(25.0), "smile"),
-        (sec(28.5), "smirk"),
-        (sec(31.0), "evil"),
-        (sec(37.0), "smirk"),
-        (sec(43.5), "stare"),
-        (sec(50.5), "smirk"),
-        (sec(53.0), "laugh"),
+        (sec(7.75), "evil"),
+        (sec(9.65), "cool"),
+        (sec(11.55), "laugh"),
+        (sec(14.30), "evil"),
+        (sec(19.95), "smile"),
+        (sec(23.45), "smirk"),
+        (sec(25.35), "evil"),
+        (sec(31.15), "smirk"),
+        (sec(37.25), "stare"),
+        (sec(46.15), "smirk"),
+        (sec(50.80), "laugh"),
     ])
     gf.set_faces([
         (sec(0.0), "smile"),
-        (sec(3.5), "stare"),
-        (sec(6.5), "angry"),
-        (sec(45.5), "surprised"),
-        (sec(47.0), "shocked"),
-        (sec(50.5), "angry"),
+        (sec(2.65), "stare"),
+        (sec(5.55), "angry"),
+        (sec(39.15), "surprised"),
+        (sec(41.40), "shocked"),
+        (sec(46.15), "angry"),
     ])
 
+    # ---------- 20 AUDIO-LOCKED DYNAMIC XENOST CAMERA SHOTS ----------
     shots = [
-        (0.0,  3.5,  (0.0, -4.15, 1.60),  (0.0, -3.65, 1.55),  (0.0, 0.55, 1.15),   (0.0, 0.65, 1.15),   24, 27, 0.0),
-        (3.5,  6.5,  (-1.35, -1.55, 1.75),(-1.40, -1.05, 1.82),(-1.35, 2.75, 1.95), (-1.45, 2.95, 2.10), 24, 27, 0.0),
-        (6.5,  9.5,  (-0.95, -0.85, 1.55),(-1.05, -0.35, 1.48),(-1.05, 2.15, 1.30), (-1.20, 2.35, 1.25), 26, 30, 0.0),
-        (9.5,  12.5, (0.6, -2.3, 1.55),   (1.2, -1.9, 1.50),   (2.1, 0.45, 1.25),   (3.3, 0.45, 1.25),   32, 35, 0.0),
-        (12.5, 15.5, (-0.3, -1.85, 1.35), (-0.3, -1.45, 1.45), (-0.3, 0.9, 1.50),   (-0.3, 0.9, 1.60),   32, 36, 0.0),
-        (15.5, 18.5, (-0.85, -1.65, 1.58),(-0.65, -1.25, 1.60),(-0.3, 0.9, 1.48),   (-0.3, 0.9, 1.52),   34, 40, 0.0),
-        (18.5, 22.0, (-3.35, 0.95, 1.68), (-2.95, 1.25, 1.62), (-1.35, 2.15, 1.45), (-1.35, 2.30, 1.42), 30, 35, 0.0),
-        (22.0, 25.0, (-1.45, 0.65, 1.48), (-1.40, 1.05, 1.42), (-1.35, 2.42, 1.26), (-1.35, 2.42, 1.26), 34, 44, 0.04),
-        (25.0, 28.5, (-0.4, -1.85, 1.45), (-0.5, -2.25, 1.75), (-1.15, 2.2, 2.45),  (-1.25, 2.35, 2.95), 26, 26, 0.14),
-        (28.5, 31.0, (0.0, -1.75, 1.50),  (0.0, -1.35, 1.52),  (0.0, 1.0, 1.38),    (0.0, 1.0, 1.42),    32, 38, 0.0),
-        (31.0, 34.0, (-0.15, -0.25, 1.65),(-0.05, 0.35, 1.65), (0.0, 3.05, 1.62),   (0.0, 3.05, 1.62),   28, 34, 0.0),
-        (34.0, 37.0, (1.45, -1.05, 2.15), (1.55, -0.35, 2.30), (1.65, 2.85, 2.52),  (1.70, 2.95, 2.58),  26, 31, 0.05),
-        (37.0, 40.5, (0.0, -3.45, 1.85),  (0.0, -3.15, 1.65),  (0.0, 0.95, 0.95),   (0.0, 0.75, 0.85),   28, 30, 0.16),
-        (40.5, 43.5, (-1.15, -2.35, 1.55),(-1.40, -1.85, 1.58),(-1.90, -0.35, 1.48),(-1.95, -0.35, 1.52),42, 50, 0.03),
-        (43.5, 45.5, (1.45, -1.95, 1.65), (1.62, -1.52, 1.68), (1.95, -0.15, 1.58), (1.95, -0.15, 1.60), 48, 56, 0.0),
-        (45.5, 48.5, (-0.9, -2.85, 1.60), (-0.4, -2.45, 1.50), (1.85, 0.0, 1.15),   (1.45, 0.10, 1.05),  26, 30, 0.0),
-        (48.5, 50.5, (-1.45, -2.55, 1.55),(-1.55, -2.10, 1.58),(-1.75, -0.55, 1.45),(-1.75, -0.55, 1.48),42, 48, 0.0),
-        (50.5, 53.0, (-0.15, -4.15, 1.42),(-0.05, -3.75, 1.40),(-0.05, -0.65, 1.18),(0.05, -0.75, 1.18), 24, 27, 0.0),
-        (53.0, 55.0, (0.15, -1.25, 1.95), (0.55, -0.75, 1.85), (1.85, 1.95, 1.35),  (2.10, 2.25, 1.35),  28, 32, 0.0),
-        (55.0, 56.85,(2.10, -0.65, 1.62), (2.15, -0.15, 1.62), (2.25, 1.48, 1.48),  (2.25, 1.48, 1.52),  40, 48, 0.0),
+        (0.0,   2.65,  (0.0, -4.15, 1.60),  (0.0, -3.65, 1.55),  (0.0, 0.55, 1.15),   (0.0, 0.65, 1.15),   24, 27, 0.0),  # S01
+        (2.65,  5.55,  (-1.35, -1.55, 1.75),(-1.40, -1.05, 1.82),(-1.25, 2.75, 1.90), (-1.40, 2.95, 2.05), 24, 27, 0.0),  # S02
+        (5.55,  7.75,  (-0.95, -0.85, 1.55),(-1.05, -0.35, 1.48),(-1.05, 2.15, 1.30), (-1.20, 2.35, 1.25), 26, 30, 0.0),  # S03
+        (7.75,  9.65,  (0.6, -2.3, 1.55),   (1.2, -1.9, 1.50),   (2.1, 0.45, 1.25),   (3.3, 0.45, 1.25),   32, 35, 0.0),  # S04
+        (9.65,  11.55, (-0.3, -1.85, 1.35), (-0.3, -1.45, 1.45), (-0.3, 0.9, 1.50),   (-0.3, 0.9, 1.60),   32, 36, 0.0),  # S05
+        (11.55, 14.30, (-0.85, -1.65, 1.58),(-0.65, -1.25, 1.60),(-0.3, 0.9, 1.48),   (-0.3, 0.9, 1.52),   34, 40, 0.0),  # S06
+        (14.30, 17.60, (-3.35, 0.95, 1.68), (-2.95, 1.25, 1.62), (-1.35, 2.15, 1.45), (-1.35, 2.30, 1.42), 30, 35, 0.0),  # S07
+        (17.60, 19.95, (-1.45, 0.65, 1.48), (-1.40, 1.05, 1.42), (-1.35, 2.42, 1.26), (-1.35, 2.42, 1.26), 34, 44, 0.04), # S08
+        (19.95, 23.45, (-0.4, -1.85, 1.45), (-0.5, -2.25, 1.75), (-1.15, 2.2, 2.45),  (-1.25, 2.35, 2.95), 26, 26, 0.14), # S09
+        (23.45, 25.35, (0.0, -1.75, 1.50),  (0.0, -1.35, 1.52),  (0.0, 1.0, 1.38),    (0.0, 1.0, 1.42),    32, 38, 0.0),  # S10
+        (25.35, 28.05, (-0.15, -0.25, 1.65),(-0.05, 0.35, 1.65), (0.0, 3.05, 1.62),   (0.0, 3.05, 1.62),   28, 34, 0.0),  # S11
+        (28.05, 31.15, (1.45, -1.05, 2.15), (1.55, -0.35, 2.30), (1.65, 2.85, 2.52),  (1.70, 2.95, 2.58),  26, 31, 0.05), # S12
+        (31.15, 34.45, (0.0, -3.45, 1.85),  (0.0, -3.15, 1.65),  (0.0, 0.95, 0.95),   (0.0, 0.75, 0.85),   28, 30, 0.16), # S13
+        (34.45, 37.25, (-1.15, -2.35, 1.55),(-1.40, -1.85, 1.58),(-1.90, -0.35, 1.48),(-1.95, -0.35, 1.52),42, 50, 0.03), # S14
+        (37.25, 39.15, (1.45, -1.95, 1.65), (1.62, -1.52, 1.68), (1.95, -0.15, 1.58), (1.95, -0.15, 1.60), 48, 56, 0.0),  # S15
+        (39.15, 44.25, (-0.8, -2.95, 1.62), (-0.3, -2.55, 1.52), (1.95, 0.15, 1.15),  (1.45, 0.20, 1.05),  26, 30, 0.0),  # S16
+        (44.25, 46.15, (-1.45, -2.55, 1.55),(-1.55, -2.10, 1.58),(-1.75, -0.55, 1.45),(-1.75, -0.55, 1.48),42, 48, 0.0),  # S17
+        (46.15, 50.80, (-0.15, -4.15, 1.42),(-0.05, -3.75, 1.40),(-0.05, -0.65, 1.18),(0.05, -0.75, 1.18), 24, 27, 0.0),  # S18
+        (50.80, 53.60, (0.15, -1.25, 1.95), (0.55, -0.75, 1.85), (1.85, 1.95, 1.35),  (2.10, 2.25, 1.35),  28, 32, 0.0),  # S19
+        (53.60, 56.85, (2.10, -0.65, 1.62), (2.15, -0.15, 1.62), (2.25, 1.48, 1.48),  (2.25, 1.48, 1.52),  40, 48, 0.0),  # S20
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, shake in shots:
