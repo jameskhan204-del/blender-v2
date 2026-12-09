@@ -273,11 +273,25 @@ def key_pose_loc_rot(obj, frame, loc=None, rot=None, scale=None, interp="BEZIER"
         set_key(obj, "scale", frame, interp)
 
 
+def set_hierarchy_hidden(obj, frame, hidden):
+    for o in [obj] + walk_descendants(obj):
+        o.hide_viewport = hidden
+        o.hide_render = hidden
+        o.keyframe_insert(data_path="hide_viewport", frame=frame)
+        o.keyframe_insert(data_path="hide_render", frame=frame)
+
+
 def pop_visible(obj, frame_on, frame_off=None, target_scale=(1, 1, 1)):
+    if frame_on > 1:
+        set_hierarchy_hidden(obj, 1, True)
+        set_hierarchy_hidden(obj, frame_on - 1, True)
+    set_hierarchy_hidden(obj, frame_on, False)
     key_pose_loc_rot(obj, max(1, frame_on - 1), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
     key_pose_loc_rot(obj, frame_on, scale=(target_scale[0] * 1.12, target_scale[1] * 1.12, target_scale[2] * 1.12), interp="BEZIER")
     key_pose_loc_rot(obj, frame_on + 3, scale=target_scale, interp="BEZIER")
     if frame_off is not None:
+        set_hierarchy_hidden(obj, frame_off - 1, False)
+        set_hierarchy_hidden(obj, frame_off, True)
         key_pose_loc_rot(obj, frame_off - 1, scale=target_scale, interp="CONSTANT")
         key_pose_loc_rot(obj, frame_off, scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
@@ -507,7 +521,7 @@ class ActorRig:
             # 25-degree wide outward shrug at waist/chest level so sleeves NEVER clip Hero's head!
             "shrug_wide":   {"l_arm": (-0.42, -0.44, 0.0),  "r_arm": (-0.42, 0.44, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             "explain":      {"l_arm": (-1.05, -0.28, 0.0),  "r_arm": (-1.05, 0.28, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
-            "slap":         {"l_arm": (-0.45, 0.16, 0.0),   "r_arm": (-1.68, 0.04, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
+            "slap":         {"l_arm": (-0.45, 0.16, 0.0),   "r_arm": (-2.05, 0.06, 0.0),   "l_leg": (0, 0, 0),       "r_leg": (0, 0, 0)},
             # Seated GF poses: hips bent 90 deg (-1.52 rad) for a clear lap
             "sit_idle":     {"l_arm": (-0.65, 0.10, 0.0),   "r_arm": (-0.65, -0.10, 0.0),  "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
             "sit_pay":      {"l_arm": (-0.55, 0.10, 0.0),   "r_arm": (-1.32, -0.05, 0.0),  "l_leg": (-1.52, 0.04, 0), "r_leg": (-1.52, -0.04, 0)},
@@ -647,11 +661,11 @@ def build_fake_restaurant_living_room():
         add_cyl(f"ChairLeg_{lx}_{ly}", (lx, ly, 0.22), 0.032, 0.44, m_white_chair, parent=chair)
 
     # 11. Gold Stanchion Posts + Red Velvet VIP Rope cleanly BEHIND the VIP dining area (zero clipping!)
-    for si, (sx, sy) in enumerate([(-2.55, 1.85), (0.15, 2.05)]):
+    for si, (sx, sy) in enumerate([(-2.55, 1.95), (0.55, 1.95)]):
         add_cyl(f"StanchionBase_{si}", (sx, sy, 0.03), 0.18, 0.06, m_gold)
         add_cyl(f"StanchionPost_{si}", (sx, sy, 0.52), 0.035, 0.96, m_gold)
         add_sphere(f"StanchionBall_{si}", (sx, sy, 1.02), 0.065, m_gold)
-    add_cyl("VelvetRopeBack", (-1.20, 1.95, 0.84), 0.028, 2.72, m_velvet, rot=(0, math.pi / 2, 0.07))
+    add_cyl("VelvetRopeBack", (-1.00, 1.95, 0.84), 0.028, 3.10, m_velvet, rot=(0, math.pi / 2, 0.0))
 
     return {"door_pivot": door_pivot, "rug_lip": rug_lip, "table": table}
 
@@ -757,33 +771,37 @@ def build_props(hero, brother, gf):
     add_box("MilkCartonR", (-0.05, 0, 0.24), (0.10, 0.10, 0.24), m_milk, parent=bag_r)
     add_cyl("CarrotR", (0.06, -0.02, 0.26), 0.035, 0.24, m_carrot, rot=(-0.2, 0.12, 0), parent=bag_r)
 
-    # 7. GIANT Yellow "1 STAR" Forehead Badge — GUARANTEED exact forehead placement via Hero world-height!
-    #    Parented directly to hero.pivots["head"] and placed at world z = 1.66 (upper forehead) & y = face_front - 0.035!
+    # 7. Compact Yellow "1 STAR" Forehead Sticker — measured directly from Hero's ACTUAL face decal vertices!
+    #    Parented directly to Hero's head pivot, placed on the forehead between eyebrows & hairline, offset +0.02 forward!
     star_png = render_star_badge_png("one_star_badge.png", size=(1024, 512))
     bpy.context.view_layer.update()
-    face_front_y = -0.22
+    f_cx, f_min_y, f_min_z, f_max_z = 0.0, -0.20, 1.28, 1.62
     for fv in hero.face_map.values():
         fobj = fv[0] if isinstance(fv, (list, tuple)) else fv
         if fobj and fobj.type == "MESH" and len(fobj.data.vertices) > 0:
-            ys = [(fobj.matrix_world @ v.co).y for v in fobj.data.vertices]
-            face_front_y = min(ys)
+            wvs = [fobj.matrix_world @ v.co for v in fobj.data.vertices]
+            f_cx = sum(v.x for v in wvs) / len(wvs)
+            f_min_y = min(v.y for v in wvs)
+            f_min_z = min(v.z for v in wvs)
+            f_max_z = max(v.z for v in wvs)
             break
-    # Offset +0.035 forward of forehead/hair so it NEVER clips or disappears!
-    target_forehead_world = Vector((0.0, face_front_y - 0.045, hero.height * 0.90))
+    forehead_z = f_min_z + 0.78 * (f_max_z - f_min_z)
+    target_forehead_world = Vector((f_cx, f_min_y - 0.022, forehead_z))
     hp = hero.pivots.get("head") or hero.root
     star_sticker = bpy.data.objects.new("OneStarSticker", None)
     bpy.context.scene.collection.objects.link(star_sticker)
     star_sticker.parent = hp
     star_sticker.location = hp.matrix_world.inverted() @ target_forehead_world
     m_yellow_back = make_mat("StickerYellowBack", (1.0, 0.88, 0.08), rough=0.35)
-    add_sign_panel("StarStickerFace", (0, 0, 0), 0.44, 0.22, star_png, parent=star_sticker, backing_mat=m_yellow_back)
+    add_sign_panel("StarStickerFace", (0, 0, 0), 0.28, 0.14, star_png, parent=star_sticker, backing_mat=m_yellow_back)
 
-    # 8. Cartoon Blue Sweat Drop attached beside Hero's temple for shocked/sad reaction beats!
+    # 8. Cartoon Blue Sweat Drop attached cleanly beside Hero's temple!
     sweat_drop = bpy.data.objects.new("HeroSweatDrop", None)
     bpy.context.scene.collection.objects.link(sweat_drop)
     sweat_drop.parent = hp
-    sweat_drop.location = hp.matrix_world.inverted() @ Vector((0.26, face_front_y - 0.02, hero.height * 0.86))
-    add_sphere("SweatDropMesh", (0, 0, 0), 0.045, m_sweat, scale=(0.75, 0.75, 1.45), parent=sweat_drop)
+    sweat_z = f_min_z + 0.65 * (f_max_z - f_min_z)
+    sweat_drop.location = hp.matrix_world.inverted() @ Vector((f_cx + 0.22, f_min_y - 0.015, sweat_z))
+    add_sphere("SweatDropMesh", (0, 0, 0), 0.042, m_sweat, scale=(0.75, 0.75, 1.45), parent=sweat_drop)
 
     return {
         "empty_bag": empty_bag,
@@ -917,11 +935,11 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     key_pose_loc_rot(world_objs["door_pivot"], sec(2.85), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(3.15), rot=(0, 0, 0), interp="BEZIER")
     pop_visible(props["empty_bag"], sec(0.0), frame_off=sec(3.20), target_scale=(1, 1, 1))
-    hero.walk(sec(0.0), sec(2.80), (1.35, -0.25, 0.0), (3.45, -0.25, 0.0), rot_z=2.20, keep_arms=True)
+    hero.walk(sec(0.0), sec(2.80), (1.90, -0.25, 0.0), (3.40, -0.25, 0.0), rot_z=2.25, keep_arms=True)
     hero.pose(sec(0.0), "hold_r", head_yaw=0.0, snap=False)
-    hero.place(sec(3.10), (6.5, -0.25, 0.0), rot_z=2.20)
-    brother.place(sec(0.0), (0.05, 1.55, 0.0), rot_z=-0.25)
-    brother.pose(sec(0.0), "explain", head_yaw=0.0, snap=False)
+    hero.place(sec(3.10), (6.5, -0.25, 0.0), rot_z=2.25)
+    brother.place(sec(0.0), (0.75, 1.45, 0.0), rot_z=-0.25)
+    brother.pose(sec(0.0), "hold_both", head_yaw=0.0, snap=False)
     gf.place(sec(0.0), (6.5, -2.5, 0.0), rot_z=0.0)
     gf.pose(sec(0.0), "idle", snap=False)
 
@@ -999,7 +1017,7 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     key_pose_loc_rot(world_objs["door_pivot"], sec(19.20), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(20.75), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(21.05), rot=(0, 0, 0), interp="BEZIER")
-    hero.walk(sec(19.20), sec(20.85), (3.05, -0.25, 0.0), (1.25, -0.25, 0.0), rot_z=-math.pi / 2, keep_arms=True)
+    hero.walk(sec(19.20), sec(20.85), (3.05, -0.25, 0.0), (1.25, -0.25, 0.0), rot_z=-1.05, keep_arms=True)
     hero.pose(sec(19.24), "hold_bags", head_yaw=0.0)
     pop_visible(props["bag_l"], sec(19.24), frame_off=sec(23.80), target_scale=(1, 1, 1))
     pop_visible(props["bag_r"], sec(19.24), frame_off=sec(23.80), target_scale=(1, 1, 1))
@@ -1021,20 +1039,20 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     key_pose_loc_rot(world_objs["door_pivot"], sec(23.80), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(27.35), rot=(0, 0, -math.pi / 2), interp="BEZIER")
     key_pose_loc_rot(world_objs["door_pivot"], sec(27.60), rot=(0, 0, 0), interp="BEZIER")
-    hero.place(sec(23.80), (2.05, -0.25, 0.0), rot_z=-0.38)
+    hero.place(sec(23.80), (2.02, -0.25, 0.0), rot_z=-0.52)
     hero.pose(sec(23.85), "panic", head_yaw=0.0)
-    gf.walk(sec(23.80), sec(24.90), (0.25, -0.25, 0.0), (1.18, -0.25, 0.0), rot_z=0.72)
-    gf.place(sec(24.95), (1.18, -0.25, 0.0), rot_z=0.68)  # 3/4 front facing Hero AND camera!
+    gf.walk(sec(23.80), sec(24.90), (0.35, -0.25, 0.0), (1.36, -0.25, 0.0), rot_z=1.05)
+    gf.place(sec(24.95), (1.36, -0.25, 0.0), rot_z=1.05)  # Facing Hero & reaching hand right up to his forehead!
     gf.pose(sec(25.00), "slap", head_yaw=0.0)
     pop_visible(props["star_sticker"], sec(25.05), target_scale=(1, 1, 1))
-    gf.walk(sec(26.10), sec(27.35), (1.30, -0.25, 0.0), (3.65, -0.25, 0.0), rot_z=math.pi / 2)
+    gf.walk(sec(26.10), sec(27.35), (1.45, -0.25, 0.0), (3.65, -0.25, 0.0), rot_z=math.pi / 2)
     gf.place(sec(27.42), (6.5, -0.25, 0.0), rot_z=math.pi / 2)
     brother.place(sec(23.80), (-0.45, 1.05, 0.0), rot_z=0.30)
     brother.pose(sec(23.85), "explain", head_yaw=0.0)
 
-    # 9. S14 (27.45 - 29.27s): Chest-up close-up of Hero facing camera with GIANT yellow "1 STAR" badge right on his FOREHEAD,
-    #    sad/shocked face, blue sweat drop, shrugging arms outward at 25-degree angle (zero sleeve clipping!)
-    hero.place(sec(27.45), (1.05, -0.25, 0.0), rot_z=0.0)
+    # 9. S14 (27.45 - 29.27s): Chest-up close-up of Hero facing camera against clean pink wall (no banner behind head!)
+    #    with yellow "1 STAR" sticker right on his FOREHEAD, sad face, blue sweat drop, & 25-deg wide shrug!
+    hero.place(sec(27.45), (1.55, -0.25, 0.0), rot_z=0.0)
     hero.pose(sec(27.48), "shrug_wide", head_yaw=0.0)
 
     # ---------- NON-STOP XENOST FACE SWAPS ----------
@@ -1069,13 +1087,13 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     # (s0, s1, cam0, cam1, tgt0, tgt1, lens0, lens1, roll_deg, shake_start_s, shake_amp)
     shots = [
         # S01: Tighter shot showing Hero walking out open door with empty bag + Brother setting up ropes & VIP banner
-        (0.00,  3.20,  (1.05, -4.35, 1.48), (1.10, -4.05, 1.46), (1.15, 0.45, 1.15),  (1.20, 0.45, 1.15),  34, 36, -6.0, None, 0.0),
+        (0.00,  3.20,  (1.85, -4.65, 1.48), (1.85, -4.35, 1.46), (1.92, 0.25, 1.08),  (1.98, 0.25, 1.08),  27, 29, -6.0, None, 0.0),
         # S02: Seated GF in white chair facing 3/4 camera + clean empty white table + Brother
         (3.20,  5.92,  (-0.78, -4.25, 1.42),(-0.78, -3.95, 1.40),(-0.78, 0.25, 1.02), (-0.78, 0.25, 1.02), 36, 38,  6.5, None, 0.0),
         # S03: Brother holding "VIP BILL: $5,000" + seated GF handing green cash stack (BOTH 100% inside frame!)
         (5.92,  7.20,  (-0.78, -4.25, 1.42),(-0.78, -4.05, 1.42),(-0.78, 0.25, 1.06), (-0.78, 0.25, 1.06), 36, 38, -7.0, None, 0.0),
         # S04: Clean push-in keeping BOTH GF & Brother fully inside frame (no slicing at edges!)
-        (7.20,  8.46,  (-0.78, -4.15, 1.42),(-0.78, -3.95, 1.42),(-0.78, 0.25, 1.06), (-0.78, 0.25, 1.06), 37, 39,  7.0, None, 0.0),
+        (7.20,  8.46,  (-0.62, -4.45, 1.42),(-0.62, -4.25, 1.42),(-0.68, 0.25, 1.06), (-0.68, 0.25, 1.06), 33, 35,  7.0, None, 0.0),
         # S05: Single big shiny gold trophy served on table (BOTH GF & Brother fully inside frame!)
         (8.46,  10.68, (-0.78, -4.25, 1.42),(-0.78, -4.00, 1.42),(-0.78, 0.25, 1.06), (-0.78, 0.25, 1.06), 36, 38, -6.5, None, 0.0),
         # S06: Brother gesturing proudly with one arm + confused seated GF (BOTH cleanly inside frame!)
@@ -1085,9 +1103,9 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         # S08: Brother trips FORWARD on red rug while 30 burgers fly FORWARD toward GF (+ quick 4-frame shake!)
         (14.65, 16.50, (-0.50, -5.00, 1.48),(-0.55, -4.75, 1.46),(-0.62, 0.25, 1.08), (-0.65, 0.25, 1.08), 35, 37,  8.5, 15.18, 0.14),
         # S09: Burgers piled messily on GF's LAP & chair while GF raises hands in anger (ZERO shake = zero sign glitch!)
-        (16.50, 19.20, (-1.15, -4.15, 1.38),(-1.18, -3.85, 1.36),(-1.35, 0.25, 0.96), (-1.38, 0.25, 0.96), 38, 40, -7.5, None, 0.0),
+        (16.50, 19.20, (-1.35, -4.20, 1.38),(-1.38, -3.90, 1.36),(-1.58, 0.25, 0.96), (-1.60, 0.25, 0.96), 36, 38, -7.5, None, 0.0),
         # S10: Open front door, Hero walking IN facing LEFT holding 2 full grocery bags
-        (19.20, 21.08, (1.65, -4.15, 1.44), (1.58, -3.85, 1.44), (1.85, -0.25, 1.05), (1.65, -0.25, 1.05), 37, 39,  6.5, None, 0.0),
+        (19.20, 21.08, (2.15, -4.05, 1.44), (2.05, -3.75, 1.44), (2.25, -0.25, 1.05), (2.05, -0.25, 1.05), 36, 38,  6.5, None, 0.0),
         # S11: Medium 2-shot — Brother facing camera pointing LEFT arm at Hero + shocked Hero with 2 bags
         (21.08, 22.45, (0.65, -3.95, 1.42), (0.65, -3.70, 1.42), (0.65, -0.25, 1.08), (0.65, -0.25, 1.08), 38, 40, -8.0, None, 0.0),
         # S12: Push-in on Brother yelling "Hero cooked it!" + quick 4-frame shake!
@@ -1095,7 +1113,7 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         # S13: GF facing Hero near open door, slapping GIANT yellow "1 STAR" badge onto Hero's FOREHEAD
         (23.80, 27.45, (1.65, -3.95, 1.44), (1.72, -3.65, 1.44), (1.65, -0.25, 1.12), (1.72, -0.25, 1.12), 38, 40, -7.0, None, 0.0),
         # S14: Chest-up close-up of Hero facing camera with GIANT yellow "1 STAR" badge on FOREHEAD & 25-deg wide shrug!
-        (27.45, 29.27, (1.05, -2.55, 1.46), (1.05, -2.28, 1.46), (1.05, -0.25, 1.36), (1.05, -0.25, 1.38), 42, 46,  6.0, None, 0.0),
+        (27.45, 29.27, (1.55, -2.45, 1.38), (1.55, -2.20, 1.38), (1.55, -0.25, 1.24), (1.55, -0.25, 1.26), 42, 46,  6.0, None, 0.0),
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, roll_deg, shake_s, shake_amp in shots:
