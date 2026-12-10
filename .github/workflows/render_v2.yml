@@ -26,7 +26,18 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Ensure ffmpeg is available
-        run: command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1; then echo "ffmpeg already installed"; exit 0; fi
+          update_ok=0
+          for i in 1 2 3; do
+            if sudo apt-get -o APT::Update::Error-Mode=any update --fix-missing; then update_ok=1; break; fi
+            if [ "$i" -lt 3 ]; then sleep 5; fi
+          done
+          if [ "$update_ok" -ne 1 ]; then echo "apt-get update failed after 3 attempts" >&2; exit 1; fi
+          if ! sudo apt-get install -y --no-install-recommends ffmpeg; then
+            sleep 5
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
       - id: plan
         env:
           MODE: ${{ inputs.mode }}
@@ -209,7 +220,18 @@ jobs:
           find /tmp/shards -name '*.png' -exec mv {} /tmp/all_frames/ \;
           test "$(find /tmp/all_frames -maxdepth 1 -name '*.png' | wc -l)" -eq "$TOTAL_FRAMES"
       - name: Ensure ffmpeg is available
-        run: command -v ffmpeg >/dev/null && command -v ffprobe >/dev/null || (sudo apt-get update && sudo apt-get install -y --no-install-recommends ffmpeg)
+        run: |
+          if command -v ffmpeg >/dev/null 2>&1 && command -v ffprobe >/dev/null 2>&1; then echo "ffmpeg already installed"; exit 0; fi
+          update_ok=0
+          for i in 1 2 3; do
+            if sudo apt-get -o APT::Update::Error-Mode=any update --fix-missing; then update_ok=1; break; fi
+            if [ "$i" -lt 3 ]; then sleep 5; fi
+          done
+          if [ "$update_ok" -ne 1 ]; then echo "apt-get update failed after 3 attempts" >&2; exit 1; fi
+          if ! sudo apt-get install -y --no-install-recommends ffmpeg; then
+            sleep 5
+            sudo apt-get install -y --no-install-recommends ffmpeg
+          fi
       - name: Create one-word captions
         env:
           DURATION: ${{ needs.plan.outputs.duration }}
