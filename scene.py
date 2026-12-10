@@ -18,7 +18,7 @@ from hero_red import build_hero_red
 from characters.hero_gf import build_hero_gf
 
 FPS = 30
-TEX_DIR = "/tmp/ep7_v2_tex"
+TEX_DIR = "/tmp/ep7_v3_tex"
 os.makedirs(TEX_DIR, exist_ok=True)
 
 
@@ -922,16 +922,20 @@ class ActorRig:
                     set_key(pv, "rotation_euler", frame - 1, interp="CONSTANT")
 
         presets = {
-            "idle":         {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "hold_ball":    {"l_arm": (-0.65, 0.18, 0.0),   "r_arm": (-0.65, -0.18, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "dunk_jump":    {"l_arm": (-2.45, 0.12, 0.0),   "r_arm": (-2.45, -0.12, 0.0),  "l_leg": (-0.35, 0, 0),"r_leg": (0.45, 0, 0)},
-            # Brother holds BLACK PA MICROPHONE right up near his yelling mouth!
-            "hold_mic":     {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.78, -0.32, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "show_baby":    {"l_arm": (-1.38, -0.26, 0.0),  "r_arm": (-1.38, 0.26, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Fix 3: GF physically raises BOTH HANDS TO COVER HER FACE!
-            "hands_face":   {"l_arm": (-2.38, 0.42, 0.0),   "r_arm": (-2.38, -0.42, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "shock":        {"l_arm": (-1.10, -0.45, 0.0),  "r_arm": (-1.10, 0.45, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "shrug":        {"l_arm": (-0.48, -0.44, 0.0),  "r_arm": (-0.48, 0.44, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "idle":          {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "seated_idle":   {"l_arm": (-0.28, 0.08, 0.0),   "r_arm": (-0.28, -0.08, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "hold_ball":     {"l_arm": (-0.65, 0.18, 0.0),   "r_arm": (-0.65, -0.18, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "dunk_jump":     {"l_arm": (-2.45, 0.12, 0.0),   "r_arm": (-2.45, -0.12, 0.0),  "l_leg": (-0.35, 0, 0),"r_leg": (0.45, 0, 0)},
+            # Fix 4: Brother holds BLACK PA MIC in RIGHT hand at CHEST HEIGHT (yelling face 100% visible!)
+            "hold_mic":      {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.08, -0.34, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 2: Brother holds GIANT JUICE BOX in LEFT hand (angled slightly INWARD so never cropped!) + WHITE BIB in RIGHT hand!
+            "show_baby":     {"l_arm": (-1.32, 0.14, 0.0),   "r_arm": (-1.35, 0.16, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 10: After handing bib, Brother's RIGHT hand drops cleanly to IDLE (0 deg) while LEFT hand keeps Juice Box!
+            "hold_juice_only": {"l_arm": (-1.28, 0.14, 0.0), "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 1: GF raises BOTH HANDS straight up in front of her cheeks/face to COVER HER FACE!
+            "hands_face":    {"l_arm": (-2.28, 0.36, 0.0),   "r_arm": (-2.28, -0.36, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "shock":         {"l_arm": (-1.05, -0.38, 0.0),  "r_arm": (-1.05, 0.38, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "shrug":         {"l_arm": (-0.45, -0.34, 0.0),  "r_arm": (-0.45, 0.34, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
         }
         p = presets.get(style, presets["idle"])
         for k in ("l_arm", "r_arm", "l_leg", "r_leg"):
@@ -1297,21 +1301,21 @@ def build_school_gymnasium():
         )
         crowd.append(fan)
         laugh_bubbles.append(bub)
-        # Fix 3: Lively crowd bounce/jump + laughing wobble loop every 16 frames across 18.3-20.7s!
+        # Fix 8: Crowd bounce/jump loop every 20 frames while laughing across 18.45-20.75s!
         base_l = tuple(fan.location)
         key_pose_loc_rot(fan, 1, loc=base_l, rot=(0.0, 0.0, crot), interp="CONSTANT")
-        f_s = sec(18.30) + ci * 2
-        f_e = sec(20.65)
+        f_s = sec(18.45) + ci * 2
+        f_e = sec(20.75)
         f = f_s
         step = 0
         while f < f_e:
             tilt = 0.08 * (1 if (step % 2 == 0) else -1)
             key_pose_loc_rot(fan, f, loc=base_l, rot=(0.0, 0.0, crot), interp="BEZIER")
-            if f + 5 <= f_e:
-                key_pose_loc_rot(fan, f + 5, loc=(base_l[0], base_l[1], base_l[2] + 0.22), rot=(-0.10, tilt, crot), interp="BEZIER")
-            if f + 10 <= f_e:
-                key_pose_loc_rot(fan, f + 10, loc=base_l, rot=(0.0, 0.0, crot), interp="BEZIER")
-            f += 16
+            if f + 6 <= f_e:
+                key_pose_loc_rot(fan, f + 6, loc=(base_l[0], base_l[1], base_l[2] + 0.22), rot=(-0.10, tilt, crot), interp="BEZIER")
+            if f + 12 <= f_e:
+                key_pose_loc_rot(fan, f + 12, loc=base_l, rot=(0.0, 0.0, crot), interp="BEZIER")
+            f += 20
             step += 1
         key_pose_loc_rot(fan, f_e, loc=base_l, rot=(0.0, 0.0, crot), interp="CONSTANT")
 
@@ -1381,21 +1385,21 @@ def build_baby_bib_mesh(name, m_pink, m_white, m_gold, parent=None, scale=1.0):
         ob.parent = bib_root
         return ob
 
-    # White outer ruffled border layer + bright pink inner bib apron!
-    make_flat_bib_layer(f"{name}_WhiteBorder", 0.022 * scale, 1.07, m_white, y_off=0.005 * scale)
-    make_flat_bib_layer(f"{name}_PinkBody",    0.026 * scale, 0.98, m_pink,  y_off=0.0)
+    # Fix 3: Crisp WHITE baby bib body with thin soft-pink trim border and bold PINK "BABY" text!
+    make_flat_bib_layer(f"{name}_PinkTrimBorder", 0.020 * scale, 1.06, m_pink,  y_off=0.005 * scale)
+    make_flat_bib_layer(f"{name}_WhiteBody",      0.026 * scale, 0.99, m_white, y_off=0.0)
 
-    # Printed cute "BABY" pocket patch on front of the bib!
+    # Crisp white front label with bold PINK "BABY" text!
     bib_png = render_sign_png(
         f"bib_patch_{name}.png",
-        [("BABY", 170)],
-        bg=(255, 118, 184),
-        border=(255, 255, 255),
-        colors=[(255, 250, 120)],
+        [("BABY", 175)],
+        bg=(252, 252, 255),
+        border=(245, 92, 165),
+        colors=[(236, 36, 128)],
         size=(512, 256),
         glossy_grad=False,
     )
-    add_sign_panel(f"{name}_Label", (0.0, -0.018 * scale, -0.06 * scale), 0.28 * scale, 0.15 * scale, bib_png, parent=bib_root, emit=0.25)
+    add_sign_panel(f"{name}_Label", (0.0, -0.018 * scale, -0.06 * scale), 0.30 * scale, 0.16 * scale, bib_png, parent=bib_root, emit=0.18)
 
     # White tie-strings at top left & right neck corners
     add_cyl(f"{name}_StrapL", (-0.15 * scale, 0.02 * scale, 0.26 * scale), 0.012 * scale, 0.14 * scale, m_white, rot=(0.35, -0.35, 0), parent=bib_root)
@@ -1403,11 +1407,102 @@ def build_baby_bib_mesh(name, m_pink, m_white, m_gold, parent=None, scale=1.0):
     return bib_root
 
 
+def build_gf_extras(gf):
+    """Fix 8 & Fix 9: Build GF's 90-degree SEATED BLEACHER LEGS + EMBARRASSED FACE (rosy blush + grimace) + hide stray white hip bar!"""
+    # 1. Remove any stray white purse/phone/card bar attached to GF's arms or waist
+    bpy.context.view_layer.update()
+    protected = set()
+    for fv in gf.face_map.values():
+        if isinstance(fv, (list, tuple)):
+            protected.update(fv)
+        elif fv is not None:
+            protected.add(fv)
+
+    for obj in walk_descendants(gf.root):
+        if obj.type != "MESH" or obj in protected:
+            continue
+        nm = obj.name.lower()
+        if any(k in nm for k in ("bag", "purse", "book", "phone", "clutch", "box", "prop", "handbag", "strap", "case", "card", "drink", "cup", "item", "acc")):
+            obj.hide_viewport = True
+            obj.hide_render = True
+            continue
+        # Catch unnamed thin rectangular phone/purse slabs hanging near her hands/waist!
+        mn, mx = world_bbox(obj)
+        if mn.x < 1e8:
+            dx, dy, dz = mx.x - mn.x, mx.y - mn.y, mx.z - mn.z
+            dims = sorted([dx, dy, dz])
+            cz = (mn.z + mx.z) * 0.5
+            # A thin flat slab near waist/hand height (not head/hair/face/shoe)
+            if 0.45 < cz < 1.15 and dims[0] < 0.08 and dims[2] > 0.14 and dims[2] < 0.48:
+                obj.hide_viewport = True
+                obj.hide_render = True
+
+    # 2. Fix 9: True 90-degree HIPS & KNEES seated leg assembly matching GF's denim jeans + white sneakers!
+    m_jeans = make_mat("GFSeatedJeans", (0.30, 0.50, 0.72), rough=0.48)
+    m_shoe  = make_mat("GFSeatedSneaker", (0.95, 0.95, 0.98), rough=0.35)
+    seated_legs = bpy.data.objects.new("GF_SeatedLegs90", None)
+    bpy.context.scene.collection.objects.link(seated_legs)
+    seated_legs.parent = gf.root
+    seated_legs.location = (0.0, 0.0, 0.0)
+    # Pelvis sits on bench at z=0.68 (relative to gf.root), thighs extend straight forward (-Y) at 90 deg,
+    # shins drop straight down at 90 deg from knees with white sneakers resting on the lower bleacher tier!
+    add_rounded_box("GF_SeatThighL", (-0.11, -0.22, 0.68), (0.19, 0.44, 0.19), m_jeans, parent=seated_legs, radius=0.015)
+    add_rounded_box("GF_SeatThighR", ( 0.11, -0.22, 0.68), (0.19, 0.44, 0.19), m_jeans, parent=seated_legs, radius=0.015)
+    add_rounded_box("GF_SeatShinL",  (-0.11, -0.38, 0.39), (0.18, 0.18, 0.46), m_jeans, parent=seated_legs, radius=0.014)
+    add_rounded_box("GF_SeatShinR",  ( 0.11, -0.38, 0.39), (0.18, 0.18, 0.46), m_jeans, parent=seated_legs, radius=0.014)
+    add_rounded_box("GF_SeatShoeL",  (-0.11, -0.41, 0.14), (0.19, 0.25, 0.11), m_shoe,  parent=seated_legs, radius=0.012)
+    add_rounded_box("GF_SeatShoeR",  ( 0.11, -0.41, 0.14), (0.19, 0.25, 0.11), m_shoe,  parent=seated_legs, radius=0.012)
+
+    # 3. Fix 8 & Fix 1: Custom EMBARRASSED face overlay (rosy pink blush + wide worried eyes + grimace!)
+    #    Parented directly to GF's head_Pivot, sits cleanly right over her front face!
+    bpy.context.view_layer.update()
+    hp = gf.pivots.get("head") or gf.root
+    # Estimate front of GF's face from existing face_map vertices if available
+    fx, fy, fz = 0.0, -0.19, 1.44
+    for fv in gf.face_map.values():
+        fobj = fv[0] if isinstance(fv, (list, tuple)) else fv
+        if fobj and fobj.type == "MESH" and len(fobj.data.vertices) > 0:
+            avg = Vector((0, 0, 0))
+            min_y = 1e9
+            for v in fobj.data.vertices:
+                wv = fobj.matrix_world @ v.co
+                avg += wv
+                min_y = min(min_y, wv.y)
+            avg /= len(fobj.data.vertices)
+            fx, fy, fz = avg.x, min_y - 0.012, avg.z
+            break
+
+    emb_root = bpy.data.objects.new("GF_EmbarrassedFace", None)
+    bpy.context.scene.collection.objects.link(emb_root)
+    emb_root.parent = hp
+    emb_root.location = hp.matrix_world.inverted() @ Vector((fx, fy, fz))
+
+    m_blush = make_mat("GFBlushPink", (0.98, 0.36, 0.48), rough=0.35, emit=0.22)
+    m_eyew  = make_mat("GFEmbEyeW",   (0.99, 0.99, 1.00), rough=0.18, emit=0.10)
+    m_eyeb  = make_mat("GFEmbEyeB",   (0.03, 0.03, 0.04), rough=0.18)
+    m_grim  = make_mat("GFEmbGrimace",(0.98, 0.98, 1.00), rough=0.25)
+
+    # Rosy pink blush ovals on both cheeks
+    add_sphere("GFBlushL", (-0.105, -0.004, -0.020), 0.045, m_blush, scale=(1.15, 0.25, 0.65), parent=emb_root)
+    add_sphere("GFBlushR", ( 0.105, -0.004, -0.020), 0.045, m_blush, scale=(1.15, 0.25, 0.65), parent=emb_root)
+    # Wide embarrassed/worried eyes + tilted worried brows
+    for sx in (-0.068, 0.068):
+        add_sphere(f"GFEmbEW_{sx}", (sx, 0.0, 0.036), 0.034, m_eyew, scale=(1.0, 0.30, 1.15), parent=emb_root)
+        add_sphere(f"GFEmbEP_{sx}", (sx, -0.010, 0.034), 0.016, m_eyeb, scale=(1.0, 0.35, 1.0), parent=emb_root)
+        add_box(f"GFEmbBr_{sx}", (sx, -0.008, 0.088), (0.068, 0.014, 0.016), m_eyeb, rot=(0, 0.32 if sx < 0 else -0.32, 0), parent=emb_root)
+    # Clenched embarrassed grimace mouth (dark outline + white clenched teeth)
+    add_box("GFEmbMouthBg", (0.0, -0.006, -0.056), (0.115, 0.016, 0.042), m_eyeb, parent=emb_root)
+    add_box("GFEmbTeeth",   (0.0, -0.012, -0.056), (0.095, 0.012, 0.026), m_grim, parent=emb_root)
+    add_box("GFEmbTeethLn", (0.0, -0.016, -0.056), (0.095, 0.008, 0.006), m_eyeb, parent=emb_root)
+
+    return seated_legs, emb_root
+
+
 def build_props_and_fx(hero, brother, gf):
     m_bball_or = make_mat("BasketballOrange", (0.92, 0.34, 0.06), rough=0.38)
     m_bball_ln = make_mat("BasketballSeam", (0.05, 0.05, 0.06), rough=0.45)
 
-    # Fix 2: High-contrast BLACK PA MICROPHONE
+    # Fix 4: High-contrast BLACK PA MICROPHONE
     m_mic_blk = make_mat("BlackPAMicBody", (0.04, 0.04, 0.05), rough=0.22, metallic=0.65)
     m_mic_ring = make_mat("BlackPAMicRing", (0.85, 0.87, 0.90), rough=0.18, metallic=0.90)
     m_mic_grille = make_mat("BlackPAMicGrille", (0.12, 0.13, 0.16), rough=0.35, metallic=0.80)
@@ -1415,91 +1510,100 @@ def build_props_and_fx(hero, brother, gf):
     m_ring_gold = make_mat("PASoundRingGold", (1.0, 0.80, 0.12), rough=0.15, emit=2.6)
     m_ring_red = make_mat("PASoundRingRed", (1.0, 0.18, 0.26), rough=0.15, emit=2.6)
 
-    # Giant Rectangular Juice Box materials
-    m_juice_yel = make_mat("JuiceBoxYellow", (1.0, 0.78, 0.12), rough=0.28)
-    m_juice_or = make_mat("JuiceBoxOrange", (0.98, 0.42, 0.08), rough=0.28)
+    # Fix 2: GIANT RECTANGULAR JUICE BOX materials (vibrant orange carton + yellow-orange label + bendy straw)
+    m_juice_or = make_mat("JuiceBoxOrange", (0.98, 0.44, 0.06), rough=0.26)
+    m_juice_yel = make_mat("JuiceBoxYellow", (1.0, 0.78, 0.10), rough=0.26)
     m_juice_wh = make_mat("JuiceBoxWhite", (0.98, 0.98, 0.99), rough=0.30)
     m_straw_red = make_mat("JuiceStrawRed", (0.94, 0.10, 0.16), rough=0.24)
 
-    # White/Pink Baby Bib materials
-    m_bib_pink = make_mat("BabyBibPink", (1.0, 0.40, 0.72), rough=0.40)
-    m_bib_white = make_mat("BabyBibWhite", (0.99, 0.99, 1.0), rough=0.38)
+    # Fix 3: WHITE BABY BIB with pink trim & pink "BABY" text
+    m_bib_pink = make_mat("BabyBibPink", (0.96, 0.32, 0.64), rough=0.40)
+    m_bib_white = make_mat("BabyBibWhite", (0.99, 0.99, 1.0), rough=0.36)
     m_bib_gold = make_mat("BabyBibGold", (1.0, 0.86, 0.18), rough=0.22)
     m_sweat = make_mat("HeroSweatBlue", (0.16, 0.72, 1.0), rough=0.08, emit=0.60)
 
-    # 1. BASKETBALL — Parented to Hero's right hand (S01-S04)
-    basketball = bpy.data.objects.new("BasketballRoot", None)
+    def make_bball_meshes(prefix, parent):
+        add_sphere(f"{prefix}_Sphere", (0, 0, 0), 0.145, m_bball_or, parent=parent)
+        add_torus(f"{prefix}_Seam1", (0, 0, 0), 0.145, 0.006, m_bball_ln, rot=(0, 0, 0), parent=parent)
+        add_torus(f"{prefix}_Seam2", (0, 0, 0), 0.145, 0.006, m_bball_ln, rot=(math.pi / 2, 0, 0), parent=parent)
+
+    # 1. BASKETBALL IN HERO'S HAND (0.00-7.25s) + FREE BOUNCING BASKETBALL (7.25-25.03s, Fix 5: never vanishes!)
+    basketball = bpy.data.objects.new("BasketballHandRoot", None)
     bpy.context.scene.collection.objects.link(basketball)
     basketball.parent = hero.hand_sockets["r_arm"]
     basketball.location = (0.04, -0.06, 0.02)
-    add_sphere("BBallSphere", (0, 0, 0), 0.145, m_bball_or, parent=basketball)
-    add_torus("BBallSeam1", (0, 0, 0), 0.145, 0.006, m_bball_ln, rot=(0, 0, 0), parent=basketball)
-    add_torus("BBallSeam2", (0, 0, 0), 0.145, 0.006, m_bball_ln, rot=(math.pi / 2, 0, 0), parent=basketball)
+    make_bball_meshes("BBallHand", basketball)
 
-    # 2. Fix 2: Visible BLACK PA MICROPHONE held near Brother's mouth during 8.1-12.15s yell!
-    #    rotation_euler=(1.78, 0, 0) cancels arm pitch so mic points cleanly up toward his mouth!
+    basketball_free = bpy.data.objects.new("BasketballFreeRoot", None)
+    bpy.context.scene.collection.objects.link(basketball_free)
+    make_bball_meshes("BBallFree", basketball_free)
+
+    # 2. Fix 4: BLACK PA MICROPHONE parented to Brother's RIGHT hand at CHEST HEIGHT (never blocks his yelling face!)
     pa_mic = bpy.data.objects.new("BlackPAMicRoot", None)
     bpy.context.scene.collection.objects.link(pa_mic)
     pa_mic.parent = brother.hand_sockets["r_arm"]
-    pa_mic.location = (0.08, -0.02, -0.04)
-    pa_mic.rotation_euler = (1.65, 0.0, 0.25)
-    add_cyl("PAMicHandle", (0, 0, 0.02), 0.036, 0.28, m_mic_blk, parent=pa_mic)
-    add_torus("PAMicChromeBand", (0, 0, 0.16), 0.048, 0.010, m_mic_ring, parent=pa_mic)
-    add_sphere("PAMicBallGrille", (0, 0, 0.22), 0.072, m_mic_grille, parent=pa_mic)
-    add_cyl("PAMicCordStub", (0, 0, -0.15), 0.014, 0.10, m_mic_blk, parent=pa_mic)
+    pa_mic.location = (0.05, 0.02, -0.04)
+    pa_mic.rotation_euler = (1.15, 0.0, 0.20)
+    add_cyl("PAMicHandle", (0, 0, 0.02), 0.034, 0.26, m_mic_blk, parent=pa_mic)
+    add_torus("PAMicChromeBand", (0, 0, 0.15), 0.045, 0.010, m_mic_ring, parent=pa_mic)
+    add_sphere("PAMicBallGrille", (0, 0, 0.21), 0.068, m_mic_grille, parent=pa_mic)
+    add_cyl("PAMicCordStub", (0, 0, -0.14), 0.013, 0.10, m_mic_blk, parent=pa_mic)
 
-    # 3. MAX 3 PA SOUND RINGS (visible 9.0-12.15s around Brother's black PA mic, then fade!)
+    # 3. Fix 4: MAX 3 PA SOUND RINGS centered directly on Brother's HEAD (x=4.35, z=1.58), scaled to stay 100% INSIDE frame!
     sound_rings = []
     for ri in range(3):
         rmat = m_ring_gold if (ri % 2 == 0) else m_ring_red
-        sr = add_torus(f"PASoundRing_{ri}", (4.20, 2.65, 1.56), 0.22, 0.026, rmat, rot=(math.pi / 2, 0, 0))
+        sr = add_torus(f"PASoundRing_{ri}", (4.35, 2.75, 1.56), 0.20, 0.022, rmat, rot=(math.pi / 2, 0, 0))
         sound_rings.append(sr)
 
-    # 4. Fix 2: GIANT RECTANGULAR JUICE BOX (crisp beveled carton, yellow/orange label, bendy straw!) in Brother's LEFT hand
+    # 4. Fix 2: GIANT RECTANGULAR JUICE BOX in Brother's LEFT hand (carton + orange label + bendy straw on top!)
+    #    rotation_euler=(1.32, 0, 0) cancels arm pitch so carton faces camera dead-upright!
     juice_box = bpy.data.objects.new("GiantJuiceBoxRoot", None)
     bpy.context.scene.collection.objects.link(juice_box)
     juice_box.parent = brother.hand_sockets["l_arm"]
-    juice_box.location = (0.04, 0.02, -0.06)
-    juice_box.rotation_euler = (1.38, 0.0, -0.10)
-    add_rounded_box("JuiceCarton", (0, 0, 0.0), (0.32, 0.19, 0.46), [m_juice_or, m_juice_or, m_juice_yel, m_juice_or, m_juice_yel, m_juice_yel], parent=juice_box, radius=0.018)
-    j_png = render_sign_png("juice_label.png", [("JUICE", 150), ("100% BABY", 82)], bg=(255, 200, 24), border=(238, 82, 16), colors=[(212, 22, 30), (255, 255, 255)], size=(512, 512))
-    add_sign_panel("JuiceFrontLabel", (0, -0.098, 0.0), 0.28, 0.40, j_png, parent=juice_box, emit=0.30)
-    add_cyl("JuiceStrawVert", (0.07, 0.0, 0.31), 0.018, 0.18, m_juice_wh, parent=juice_box)
-    add_cyl("JuiceStrawTip", (0.12, -0.03, 0.40), 0.018, 0.12, m_straw_red, rot=(0.45, 0.65, 0), parent=juice_box)
+    juice_box.location = (-0.06, 0.02, -0.06)
+    juice_box.rotation_euler = (1.32, 0.0, -0.14)
+    add_rounded_box("JuiceCarton", (0, 0, 0.0), (0.34, 0.20, 0.48), [m_juice_or, m_juice_or, m_juice_yel, m_juice_or, m_juice_or, m_juice_or], parent=juice_box, radius=0.018)
+    j_png = render_sign_png("juice_label_v3.png", [("ORANGE", 96), ("JUICE", 155)], bg=(252, 134, 18), border=(255, 232, 68), colors=[(255, 255, 255), (255, 248, 120)], size=(512, 512))
+    add_sign_panel("JuiceFrontLabel", (0, -0.104, 0.0), 0.30, 0.42, j_png, parent=juice_box, emit=0.35)
+    # White & red bendy straw sticking cleanly out top of carton!
+    add_cyl("JuiceStrawVert", (0.07, 0.0, 0.33), 0.020, 0.20, m_juice_wh, parent=juice_box)
+    add_cyl("JuiceStrawTip", (0.13, -0.03, 0.43), 0.020, 0.14, m_straw_red, rot=(0.45, 0.65, 0), parent=juice_box)
 
-    # 5. Fix 2: CLEAR WHITE/PINK BABY BIB (NO spheres!):
-    #    - Held in Brother's right hand as he sprints onto court (14.70-16.85s)
-    #    - Draped cleanly around HERO'S NECK AREA (16.85-25.03s) when Brother slaps it onto him!
-    bib_hand = build_baby_bib_mesh("PinkBibHand", m_bib_pink, m_bib_white, m_bib_gold, parent=brother.hand_sockets["r_arm"], scale=1.0)
-    bib_hand.location = (-0.04, 0.02, -0.06)
-    bib_hand.rotation_euler = (1.38, 0.0, 0.10)
+    # 5. Fix 3: WHITE BABY BIB with PINK "BABY" TEXT (held in Brother's RIGHT hand 14.80-17.85s, then on Hero's neck 17.85-25.03s!)
+    bib_hand = build_baby_bib_mesh("WhiteBibHand", m_bib_pink, m_bib_white, m_bib_gold, parent=brother.hand_sockets["r_arm"], scale=1.0)
+    bib_hand.location = (0.04, 0.02, -0.06)
+    bib_hand.rotation_euler = (1.35, 0.0, 0.12)
 
-    bib_neck = build_baby_bib_mesh("PinkBibOnHeroNeck", m_bib_pink, m_bib_white, m_bib_gold, parent=hero.root, scale=1.05)
-    # Mounted squarely over Hero's upper chest/neck collar (front of torso at y=-0.20, neck z=1.18)
+    bib_neck = build_baby_bib_mesh("WhiteBibOnHeroNeck", m_bib_pink, m_bib_white, m_bib_gold, parent=hero.root, scale=1.05)
     bib_neck.location = (0.0, -0.21, 1.08)
     bib_neck.rotation_euler = (0.08, 0.0, 0.0)
 
-    # 6. Rule 8: Blue Sweat Drop accurately mounted at HERO's RIGHT TEMPLE (never floating by wrist!)
+    # 6. Rule 8: Blue Sweat Drop accurately mounted on HERO'S RIGHT TEMPLE (directly on forehead corner, NEVER near wrist!)
     bpy.context.view_layer.update()
     hp = hero.pivots.get("head") or hero.root
-    h_mn, h_mx = world_bbox(hp)
-    tz = (h_mn.z + 0.72 * (h_mx.z - h_mn.z)) if h_mn.x < 1e8 else 1.48
-    ty = (h_mn.y - 0.02) if h_mn.x < 1e8 else -0.20
-    tx = (h_mx.x + 0.015) if h_mn.x < 1e8 else 0.21
+    # Head pivot is at Hero's neck (z ~ 1.24); right temple is cleanly +0.16 X, -0.18 Y, +0.26 Z above pivot!
+    hp_w = hp.matrix_world.translation
     sweat_drop = bpy.data.objects.new("HeroSweatDrop", None)
     bpy.context.scene.collection.objects.link(sweat_drop)
     sweat_drop.parent = hp
-    sweat_drop.location = hp.matrix_world.inverted() @ Vector((tx, ty, tz))
-    add_sphere("SweatDropMesh", (0, 0, 0), 0.038, m_sweat, scale=(0.75, 0.75, 1.45), parent=sweat_drop)
+    sweat_drop.location = hp.matrix_world.inverted() @ Vector((hp_w.x + 0.155, hp_w.y - 0.185, hp_w.z + 0.24))
+    add_sphere("SweatDropMesh", (0, 0, 0), 0.036, m_sweat, scale=(0.75, 0.75, 1.45), parent=sweat_drop)
+
+    # 7. GF Extras (90-deg seated legs + embarrassed blush/grimace face + hide stray hip bar)
+    gf_seated_legs, gf_emb_face = build_gf_extras(gf)
 
     return {
         "basketball": basketball,
+        "basketball_free": basketball_free,
         "pa_mic": pa_mic,
         "sound_rings": sound_rings,
         "juice_box": juice_box,
         "bib_hand": bib_hand,
         "bib_neck": bib_neck,
         "sweat_drop": sweat_drop,
+        "gf_seated_legs": gf_seated_legs,
+        "gf_emb_face": gf_emb_face,
     }
 
 
@@ -1600,9 +1704,22 @@ def build_camera():
     return rig, cam, cdata, tgt
 
 
+def set_gf_seated(gf, seated_legs, frame, is_seated):
+    """Fix 9: Swap GF between 90-degree seated bleacher legs and real standing/walking legs cleanly!"""
+    set_hierarchy_hidden(seated_legs, frame, not is_seated)
+    for lk in ("l_leg", "r_leg"):
+        pv = gf.pivots.get(lk)
+        if pv is not None:
+            set_hierarchy_hidden(pv, frame, is_seated)
+
+
 def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt):
-    # Hide transient props + laugh bubbles + baby jumbotron screen at frame 1
-    for obj in [props["pa_mic"], props["juice_box"], props["bib_hand"], props["bib_neck"], props["sweat_drop"], world_objs["jumbo_baby"]] + props["sound_rings"] + world_objs["laugh_bubbles"]:
+    # Hide transient props + laugh bubbles + baby jumbotron + embarrassed overlay at frame 1
+    for obj in [
+        props["basketball_free"], props["pa_mic"], props["juice_box"],
+        props["bib_hand"], props["bib_neck"], props["sweat_drop"],
+        props["gf_emb_face"], world_objs["jumbo_baby"]
+    ] + props["sound_rings"] + world_objs["laugh_bubbles"]:
         set_hierarchy_hidden(obj, 1, True)
         key_pose_loc_rot(obj, 1, scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
@@ -1616,181 +1733,220 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     key_pose_loc_rot(world_objs["door_r"], 1, rot=(0, 0, -1.65), interp="CONSTANT")
 
     # =========================================================================
-    # 12 AUDIO-SYNCED KINETIC SHOTS (ALL FIXES + MASTER RULES M1-M9)
+    # 13 AUDIO-SYNCED KINETIC SHOTS (ALL 11 EP7 v3 FIXES ENFORCED!)
     # =========================================================================
 
-    # S01 (0.00 - 2.65s): "I challenged the school jock to a one-on-one basketball game..."
+    # S01 (0.00 - 2.80s): "I challenged the school jock to a one-on-one basketball game..."
+    # Fix 7: Start WIDER so Hero (x=0.25 -> -0.42) + Jock (#23) are 100% INSIDE frame from frame 1 (zero sliced arms!)
     hero.pose(sec(0.0), "hold_ball", head_yaw=0.0, snap=False)
-    hero.walk_cycle(sec(0.0), sec(1.30), (0.65, 0.45, 0.0), (-0.45, 0.45, 0.0), rot_z=1.57, keep_arms=True)
-    hero.pose(sec(1.30), "hold_ball", head_yaw=0.0, snap=False)
-    hero.add_idle_alive(sec(1.33), sec(2.62), (-0.45, 0.45, 0.0), 1.57, base_yaw=0.0, period=26)
+    hero.walk_cycle(sec(0.0), sec(1.35), (0.25, 0.45, 0.0), (-0.42, 0.45, 0.0), rot_z=1.57, keep_arms=True)
+    hero.pose(sec(1.35), "hold_ball", head_yaw=0.0, snap=False)
+    hero.add_idle_alive(sec(1.38), sec(2.78), (-0.42, 0.45, 0.0), 1.57, base_yaw=0.0, period=26)
 
-    # S02 (2.65 - 4.35s): "...to impress my girlfriend on the bleachers,"
-    gf.place(sec(0.0), (0.20, 3.62, 0.24), rot_z=0.10)
-    gf.pose(sec(0.0), "idle", head_yaw=0.12, snap=False)
-    gf.add_idle_alive(sec(2.65), sec(4.32), (0.20, 3.62, 0.24), 0.10, base_yaw=0.12, period=26)
+    # S02 (2.80 - 4.50s): "...to impress my girlfriend on the bleachers,"
+    # Fix 9: Seat GF squarely ON Bleacher Bench 0 (hips/knees 90 degrees, resting on bench at y=3.88, z=-0.34 -> pelvis on z=0.28!)
+    set_gf_seated(gf, props["gf_seated_legs"], 1, True)
+    gf.place(sec(0.0), (0.20, 3.88, -0.34), rot_z=0.06)
+    gf.pose(sec(0.0), "seated_idle", head_yaw=0.10, snap=False)
+    gf.add_idle_alive(sec(2.80), sec(4.48), (0.20, 3.88, -0.34), 0.06, base_yaw=0.10, period=26)
 
-    # S03 (4.35 - 6.45s): "and my brother offered to run the scoreboard."
-    # Brother (exact Donkey Cap NPC!) standing behind Scorer's Table, arms idle at sides + M1 sway
+    # S03 (4.50 - 5.80s): "and my brother offered to run the"
     brother.place(sec(0.0), (4.35, 3.12, 0.0), rot_z=0.0)
     brother.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
-    brother.place(sec(4.35), (4.35, 3.10, 0.0), rot_z=0.0)
-    brother.pose(sec(4.35), "idle", head_yaw=-0.10)
-    brother.add_idle_alive(sec(4.38), sec(6.42), (4.35, 3.10, 0.0), 0.0, base_yaw=-0.10, period=26)
+    brother.place(sec(4.50), (4.35, 3.10, 0.0), rot_z=0.0)
+    brother.pose(sec(4.50), "idle", head_yaw=-0.10)
+    brother.add_idle_alive(sec(4.53), sec(5.78), (4.35, 3.10, 0.0), 0.0, base_yaw=-0.10, period=26)
 
-    # S04 (6.45 - 8.10s): "Right as I jumped for a dunk,"
-    hero.place(sec(6.45), (-0.85, 0.45, 0.0), rot_z=1.57, interp="BEZIER")
+    # S04 (5.80 - 6.65s): "scoreboard." — Fix 6: Cut directly to the Jumbotron SCOREBOARD itself!
+
+    # S05 (6.65 - 8.20s): "Right as I jumped for a dunk,"
+    # Fix 5: Hero leaps high toward rim (6.65->7.25s), releases ball -> ball passes cleanly THROUGH hoop rim & net,
+    # bounces TWICE on hardwood court, and STAYS visibly on the court floor for the rest of the scene!
+    hero.place(sec(6.65), (-0.85, 0.45, 0.0), rot_z=1.57, interp="BEZIER")
     hero.place(sec(7.25), (-1.95, 0.48, 1.32), rot_z=1.57, lean_x=0.18, interp="BEZIER")
-    hero.place(sec(7.95), (-2.15, 0.50, 0.25), rot_z=1.57, lean_x=0.05, interp="CONSTANT")
-    hero.pose(sec(6.45), "dunk_jump", head_yaw=0.0)
+    hero.place(sec(7.90), (-2.15, 0.50, 0.0),  rot_z=1.57, lean_x=0.0,  interp="CONSTANT")
+    hero.pose(sec(6.65), "dunk_jump", head_yaw=0.0)
+    hero.pose(sec(7.90), "idle", head_yaw=0.0, snap=False)
 
-    # S05 (8.10 - 9.75s): "he hit the PA mic and yelled,"
-    # Fix 2: Brother holds visible BLACK PA MICROPHONE right up near his open-mouth yelling face!
-    pop_visible(props["pa_mic"], sec(8.10), frame_off=sec(12.20), target_scale=(1, 1, 1))
-    brother.place(sec(8.10), (4.35, 3.05, 0.0), rot_z=0.10)
-    brother.pose(sec(8.10), "hold_mic", head_yaw=0.0)
-    brother.add_idle_alive(sec(8.14), sec(9.72), (4.35, 3.05, 0.0), 0.10, base_yaw=0.0, period=24)
+    # Swap from hand ball -> free physics-arc ball right at peak dunk (7.25s)
+    set_hierarchy_hidden(props["basketball"], sec(7.25) - 1, False)
+    set_hierarchy_hidden(props["basketball"], sec(7.25), True)
+    pop_visible(props["basketball_free"], sec(7.25), target_scale=(1, 1, 1))
+    # Trajectory: above rim -> through hoop/net -> bounce 1 -> apex 1 -> bounce 2 -> apex 2 -> settle on court floor!
+    ball_path = [
+        (7.25, (-2.55, 0.50, 3.18), (0.0, 0.0, 0.0)),
+        (7.40, (-2.62, 0.50, 2.88), (0.8, 0.2, 0.0)),   # passing cleanly through orange rim!
+        (7.52, (-2.60, 0.49, 2.20), (1.6, 0.4, 0.0)),   # exiting white net!
+        (7.72, (-2.38, 0.44, 0.145),(2.8, 0.7, 0.0)),   # BOUNCE 1 on hardwood court!
+        (7.90, (-2.05, 0.36, 0.92), (3.8, 1.0, 0.0)),   # bounce 1 apex
+        (8.08, (-1.72, 0.28, 0.145),(4.8, 1.3, 0.0)),   # BOUNCE 2 on hardwood court!
+        (8.22, (-1.52, 0.22, 0.42), (5.5, 1.5, 0.0)),   # small settle hop
+        (8.38, (-1.35, 0.18, 0.145),(6.2, 1.7, 0.0)),   # rests on court floor for rest of entire episode!
+    ]
+    for bt, bloc, brot in ball_path:
+        key_pose_loc_rot(props["basketball_free"], sec(bt), loc=bloc, rot=brot, interp="BEZIER")
+    key_pose_loc_rot(props["basketball_free"], sec(8.42), loc=(-1.35, 0.18, 0.145), rot=(6.2, 1.7, 0.0), interp="CONSTANT")
 
-    # S06 (9.75 - 12.15s): "'Look out, Mommy's little champ needs his nap!'"
-    # Fix 2 & 4: Tight 2-shot/medium-wide keeping Brother with BLACK PA MIC + sound rings 100% INSIDE frame!
-    set_hierarchy_hidden(props["basketball"], sec(9.75) - 1, False)
-    set_hierarchy_hidden(props["basketball"], sec(9.75), True)
-    brother.place(sec(9.75), (4.35, 3.05, 0.0), rot_z=0.12)
-    brother.pose(sec(9.75), "hold_mic", head_yaw=0.0)
-    brother.add_idle_alive(sec(9.78), sec(12.12), (4.35, 3.05, 0.0), 0.12, base_yaw=0.0, period=24)
+    # S06 (8.20 - 9.70s): "he hit the PA mic and yelled,"
+    # Fix 4: Black PA Mic in Brother's RIGHT hand at CHEST HEIGHT — his open-mouth yelling face stays 100% visible!
+    pop_visible(props["pa_mic"], sec(8.20), frame_off=sec(12.25), target_scale=(1, 1, 1))
+    brother.place(sec(8.20), (4.35, 3.05, 0.0), rot_z=0.06)
+    brother.pose(sec(8.20), "hold_mic", head_yaw=0.0)
+    brother.add_idle_alive(sec(8.24), sec(9.68), (4.35, 3.05, 0.0), 0.06, base_yaw=0.0, period=24)
 
-    hero.place(sec(9.75), (-1.20, 0.45, 0.0), rot_z=0.30)
-    hero.pose(sec(9.75), "shock", head_yaw=-0.16)
-    hero.add_idle_alive(sec(9.78), sec(12.12), (-1.20, 0.45, 0.0), 0.30, base_yaw=-0.16, period=24)
+    # S07 (9.70 - 12.25s): "'Look out, Mommy's little champ needs his nap!'"
+    # Fix 4: Mic stays at chest height, open-mouth yelling face 100% visible, 3 sound rings centered on Brother's HEAD & inside frame!
+    brother.place(sec(9.70), (4.35, 3.05, 0.0), rot_z=0.06)
+    brother.pose(sec(9.70), "hold_mic", head_yaw=0.0)
+    brother.add_idle_alive(sec(9.74), sec(12.22), (4.35, 3.05, 0.0), 0.06, base_yaw=0.0, period=24)
 
-    # 3 PA sound rings expand from Brother's black PA mic across 9.0-12.15s (M5 >=20 frames!)
     for ri, sr in enumerate(props["sound_rings"]):
-        f_on = sec(9.00) + ri * 7
-        f_peak = sec(11.20) + ri * 4
-        f_off = sec(12.15)
+        f_on = sec(9.20) + ri * 7
+        f_peak = sec(11.35) + ri * 4
+        f_off = sec(12.25)
         set_hierarchy_hidden(sr, 1, True)
         set_hierarchy_hidden(sr, f_on - 1, True)
         set_hierarchy_hidden(sr, f_on, False)
         set_hierarchy_hidden(sr, f_off, True)
-        key_pose_loc_rot(sr, max(1, f_on - 1), loc=(4.20, 2.75, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
-        key_pose_loc_rot(sr, f_on, loc=(4.15, 2.65, 1.56), scale=(0.80 + ri * 0.22, 0.80 + ri * 0.22, 0.80), interp="BEZIER")
-        key_pose_loc_rot(sr, f_peak, loc=(3.85, 2.35, 1.56), scale=(1.75 + ri * 0.32, 1.75 + ri * 0.32, 1.0), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off - 4, loc=(3.68, 2.18, 1.56), scale=(0.18, 0.18, 0.18), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off, loc=(3.65, 2.15, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        # Centered dead-on Brother's HEAD (x=4.35, z=1.56), compact expansion so 100% inside frame!
+        key_pose_loc_rot(sr, max(1, f_on - 1), loc=(4.35, 2.85, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        key_pose_loc_rot(sr, f_on,   loc=(4.35, 2.75, 1.56), scale=(0.85 + ri * 0.18, 0.85 + ri * 0.18, 0.85), interp="BEZIER")
+        key_pose_loc_rot(sr, f_peak, loc=(4.35, 2.55, 1.56), scale=(1.55 + ri * 0.25, 1.55 + ri * 0.25, 1.0), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off - 4, loc=(4.35, 2.48, 1.56), scale=(0.18, 0.18, 0.18), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off,  loc=(4.35, 2.45, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
-    # S07 (12.15 - 14.70s): "Then the jumbotron flashed 'BABY BALLER,'"
-    set_hierarchy_hidden(world_objs["jumbo_normal"], sec(13.20) - 1, False)
-    set_hierarchy_hidden(world_objs["jumbo_normal"], sec(13.20), True)
-    pop_visible(world_objs["jumbo_baby"], sec(13.20), target_scale=(1, 1, 1))
-    hero.place(sec(12.15), (-0.40, 0.45, 0.0), rot_z=0.10)
-    hero.pose(sec(12.15), "shock", head_yaw=-0.08)
-    hero.add_idle_alive(sec(12.18), sec(14.68), (-0.40, 0.45, 0.0), 0.10, base_yaw=-0.08, period=24)
-    pop_visible(props["sweat_drop"], sec(13.20), target_scale=(1, 1, 1))
+    # S08 (12.25 - 14.80s): "Then the jumbotron flashed 'BABY BALLER,'"
+    set_hierarchy_hidden(world_objs["jumbo_normal"], sec(13.80) - 1, False)
+    set_hierarchy_hidden(world_objs["jumbo_normal"], sec(13.80), True)
+    pop_visible(world_objs["jumbo_baby"], sec(13.80), target_scale=(1, 1, 1))
+    hero.place(sec(12.25), (-0.40, 0.45, 0.0), rot_z=0.08)
+    hero.pose(sec(12.25), "shock", head_yaw=-0.06)
+    hero.add_idle_alive(sec(12.28), sec(14.78), (-0.40, 0.45, 0.0), 0.08, base_yaw=-0.06, period=24)
+    pop_visible(props["sweat_drop"], sec(13.80), target_scale=(1, 1, 1))
 
-    # S08 (14.70 - 18.30s): "...and he sprinted onto the court with a giant juice box and a pink bib!"
-    # Fix 2 & 4: Both Hero (left, x=-0.55) AND Donkey-Cap Brother (right, x=0.55) 100% inside frame (zero head crop!)
-    # Brother sprints in holding Giant Rectangular Juice Box (left hand) + White/Pink Baby Bib (right hand),
-    # lifts Juice Box on "JUICE BOX" (~16.2s), and drapes the White/Pink Bib onto Hero's neck on "PINK BIB!" (~17.1s)!
-    hero.place(sec(14.70), (-0.58, 0.45, 0.0), rot_z=-0.12)
-    hero.pose(sec(14.70), "shock", head_yaw=0.14)
-    hero.add_idle_alive(sec(14.73), sec(18.28), (-0.58, 0.45, 0.0), -0.12, base_yaw=0.14, period=24)
+    # S09 (14.80 - 18.45s): "...and he sprinted onto the court with a giant juice box and a pink bib!"
+    # Fix 2, Fix 3, Fix 7, Fix 10:
+    # - Hero at x=-0.78, Brother sprints in to x=+0.38 -> BOTH characters + GIANT JUICE BOX (LEFT hand) + WHITE BIB (RIGHT hand) 100% INSIDE FRAME!
+    # - Brother lifts Juice Box on "JUICE" (16.95s), hands/drapes WHITE BIB onto Hero's neck on "BIB!" (17.80s),
+    #   then Brother's RIGHT hand drops cleanly down to IDLE (0 deg) by 18.10s while Juice Box STAYS visibly in LEFT hand!
+    hero.place(sec(14.80), (-0.78, 0.45, 0.0), rot_z=-0.10)
+    hero.pose(sec(14.80), "shock", head_yaw=0.12)
+    hero.add_idle_alive(sec(14.83), sec(18.42), (-0.78, 0.45, 0.0), -0.10, base_yaw=0.12, period=24)
 
-    pop_visible(props["juice_box"], sec(14.70), target_scale=(1, 1, 1))
-    pop_visible(props["bib_hand"], sec(14.70), frame_off=sec(17.10), target_scale=(1, 1, 1))
-    pop_visible(props["bib_neck"], sec(17.10), target_scale=(1, 1, 1))
+    pop_visible(props["juice_box"], sec(14.80), target_scale=(1, 1, 1))
+    pop_visible(props["bib_hand"], sec(14.80), frame_off=sec(17.80), target_scale=(1, 1, 1))
+    pop_visible(props["bib_neck"], sec(17.80), target_scale=(1, 1, 1))
 
-    brother.pose(sec(14.70), "show_baby", head_yaw=0.0)
-    brother.sprint(sec(14.70), sec(15.55), (2.75, 0.45, 0.0), (0.55, 0.45, 0.0), rot_z=0.15, keep_arms=True)
-    brother.pose(sec(15.55), "show_baby", head_yaw=0.0, snap=False)
+    brother.pose(sec(14.80), "show_baby", head_yaw=0.0)
+    brother.sprint(sec(14.80), sec(15.75), (2.45, 0.45, 0.0), (0.38, 0.45, 0.0), rot_z=0.16, keep_arms=True)
+    brother.pose(sec(15.75), "show_baby", head_yaw=0.0, snap=False)
+
     pv_bl = brother.pivots.get("l_arm")
     pv_br = brother.pivots.get("r_arm")
     if pv_bl:
-        key_pose_loc_rot(pv_bl, sec(16.10), rot=(-1.38, -0.26, 0.0), interp="BEZIER")
-        key_pose_loc_rot(pv_bl, sec(16.38), rot=(-1.64, -0.20, 0.0), interp="BEZIER")
-        key_pose_loc_rot(pv_bl, sec(17.00), rot=(-1.40, -0.26, 0.0), interp="BEZIER")
+        # Lift Giant Juice Box on word "JUICE" (16.95s) and KEEP holding it visibly (never disappears!)
+        key_pose_loc_rot(pv_bl, sec(16.80), rot=(-1.32, 0.14, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_bl, sec(17.05), rot=(-1.58, 0.16, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_bl, sec(17.50), rot=(-1.32, 0.14, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_bl, sec(18.42), rot=(-1.28, 0.14, 0.0), interp="CONSTANT")
     if pv_br:
-        key_pose_loc_rot(pv_br, sec(16.85), rot=(-1.38, 0.26, 0.0), interp="BEZIER")
-        key_pose_loc_rot(pv_br, sec(17.12), rot=(-1.55, 0.45, 0.0), interp="BEZIER")
-        key_pose_loc_rot(pv_br, sec(17.45), rot=(0.0, 0.0, 0.0), interp="BEZIER")
-    brother.add_idle_alive(sec(15.58), sec(18.28), (0.55, 0.45, 0.0), 0.15, base_yaw=0.0, period=24)
+        # Lift White Bib toward Hero on "BIB!" (17.75s), then drop empty RIGHT hand cleanly to IDLE (0, 0, 0) at 18.05s (Fix 10)!
+        key_pose_loc_rot(pv_br, sec(17.45), rot=(-1.35, 0.16, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_br, sec(17.78), rot=(-1.50, 0.42, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_br, sec(18.08), rot=(0.0, 0.0, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_br, sec(18.42), rot=(0.0, 0.0, 0.0), interp="CONSTANT")
+    brother.add_idle_alive(sec(15.78), sec(18.42), (0.38, 0.45, 0.0), 0.16, base_yaw=0.0, period=24)
 
-    # S09 (18.30 - 20.65s): "The entire bleachers burst out laughing!"
-    # Fix 3: Unobstructed shot of all 5 detailed bleacher fans bouncing & laughing with speech bubbles!
+    # S10 (18.45 - 20.75s): "The entire bleachers burst out laughing!"
+    # Fix 8 & Fix 9: Move Hero & Brother completely off-camera so zero hair peeks into bottom corner;
+    # GF stays SEATED ON bleacher bench with EMBARRASSED blush/grimace face while all 5 fans bounce every 20 frames!
+    hero.place(sec(18.45), (-3.60, 0.45, 0.0), rot_z=0.0)
+    brother.place(sec(18.45), (14.00, 3.00, 0.0), rot_z=0.0)
+    gf.place(sec(18.45), (0.20, 3.88, -0.34), rot_z=0.06)
+    gf.pose(sec(18.45), "seated_idle", head_yaw=0.0)
+    gf.add_idle_alive(sec(18.48), sec(20.72), (0.20, 3.88, -0.34), 0.06, base_yaw=0.0, period=24)
+    pop_visible(props["gf_emb_face"], sec(18.45), frame_off=sec(22.20), target_scale=(1, 1, 1))
+
     for bi, lb in enumerate(world_objs["laugh_bubbles"]):
-        pop_visible(lb, sec(18.38) + bi * 2, frame_off=sec(20.65), target_scale=(1, 1, 1))
+        pop_visible(lb, sec(18.50) + bi * 2, frame_off=sec(20.75), target_scale=(1, 1, 1))
 
-    # S10 (20.65 - 22.10s): "My girlfriend covered her face..."
-    # Fix 3: GF stands cleanly at (0.20, 2.75, 0.0) in front of bleachers, physically RAISES BOTH HANDS TO COVER HER FACE
-    # (f621->f633), holds mortified shock (f633->f652), then turns toward exit (f652->f662) with CONSTANT end lock!
-    gf.place(sec(20.65), (0.20, 2.75, 0.0), rot_z=0.05, interp="CONSTANT")
-    gf.pose(sec(20.65), "idle", head_yaw=0.0, snap=True)
-    gf.pose(sec(21.05), "hands_face", head_yaw=0.0, snap=False)
-    gf.add_idle_alive(sec(21.08), sec(21.75), (0.20, 2.75, 0.0), 0.05, base_yaw=0.0, period=22)
-    # Turn right toward exit before cut (CONSTANT on last frame so zero Bezier slingshot!)
-    key_pose_loc_rot(gf.root, sec(21.76), loc=(0.20, 2.75, 0.0), rot=(0.0, 0.0, 0.05), interp="BEZIER")
-    key_pose_loc_rot(gf.root, sec(22.08), loc=(0.35, 2.75, 0.0), rot=(0.0, 0.0, 1.57), interp="CONSTANT")
+    # S11 (20.75 - 22.20s): "My girlfriend covered her face..."
+    # Fix 1 (CRITICAL — ZERO BLACK SCREEN!):
+    # Brother is at x=14.0, Hero is at x=-3.6 -> 100% CLEAR sightline from camera (0.20, 0.70, 1.32) to GF (0.20, 2.75, 0.0)!
+    # GF stands cleanly (standing legs restored!), shows EMBARRASSED blush/grimace face, physically raises BOTH HANDS
+    # to COVER HER FACE on "covered her face" (21.05s->21.48s), holds briefly, then turns right to leave (21.82->22.18s)!
+    set_gf_seated(gf, props["gf_seated_legs"], sec(20.75), False)
+    gf.place(sec(20.75), (0.20, 2.75, 0.0), rot_z=0.04, interp="CONSTANT")
+    gf.pose(sec(20.75), "idle", head_yaw=0.0, snap=True)
+    # Smoothly lift BOTH hands up to cover her embarrassed face!
+    gf.pose(sec(21.05), "idle", head_yaw=0.0, snap=False)
+    gf.pose(sec(21.42), "hands_face", head_yaw=0.0, snap=False)
+    gf.add_idle_alive(sec(21.45), sec(21.82), (0.20, 2.75, 0.0), 0.04, base_yaw=0.0, period=20)
+    # Turn right toward gym EXIT before cut!
+    key_pose_loc_rot(gf.root, sec(21.83), loc=(0.20, 2.75, 0.0), rot=(0.0, 0.0, 0.04), interp="BEZIER")
+    key_pose_loc_rot(gf.root, sec(22.18), loc=(0.45, 2.75, 0.0), rot=(0.0, 0.0, 1.48), interp="CONSTANT")
 
-    # S11 (22.10 - 23.45s): "...and walked out of the gym."
-    # Fix 3: Calibrated zero-foot-slide walk cycle straight out through the REAL open EXIT doorway!
-    gf.walk_cycle(sec(22.10), sec(23.42), (6.80, -0.30, 0.0), (10.10, -0.30, 0.0), rot_z=1.57, keep_arms=False)
+    # S12 (22.20 - 23.50s): "...and walked out of the gym."
+    # Calibrated zero-foot-slide walk cycle timed so GF is stepping right through the open EXIT door at 23.48s (zero empty door!)
+    gf.walk_cycle(sec(22.20), sec(23.48), (6.90, -0.30, 0.0), (9.45, -0.30, 0.0), rot_z=1.57, keep_arms=False)
 
-    # S12 (23.45 - 25.03s): "Comment what you'd do!"
-    # M8: Cut BACK to Hero (wearing the Pink Baby Bib around his neck!) alone on court, sad face, shrug + M1 sway!
-    brother.place(sec(23.45), (16.0, 4.0, 0.0), rot_z=0.0)
-    hero.place(sec(23.45), (-0.40, 0.45, 0.0), rot_z=0.0)
-    hero.pose(sec(23.45), "shrug", head_yaw=0.0)
-    hero.add_idle_alive(sec(23.48), sec(25.03), (-0.40, 0.45, 0.0), 0.0, base_yaw=0.0, period=26)
+    # S13 (23.50 - 25.03s): "Comment what you'd do!"
+    # Hero alone on court wearing WHITE BIB (with pink "BABY" text), sad face, temple sweat drop, full arms inside frame!
+    hero.place(sec(23.50), (-0.40, 0.45, 0.0), rot_z=0.0)
+    hero.pose(sec(23.50), "shrug", head_yaw=0.0)
+    hero.add_idle_alive(sec(23.53), sec(25.03), (-0.40, 0.45, 0.0), 0.0, base_yaw=0.0, period=26)
 
     # =========================================================================
-    # M4: FACE LOCK (Donkey-Cap Brother locks open-mouth "roar" 8.10 -> 12.15s!)
+    # M4: FACE LOCK (Brother locks open-mouth "roar" across entire 8.20-12.25s yell!)
     # =========================================================================
     hero.set_faces([
         (sec(0.0),   "smug"),
-        (sec(6.45),  "smile"),
-        (sec(9.75),  "shocked"),
-        (sec(13.20), "horror"),
-        (sec(23.45), "sad"),
+        (sec(6.65),  "smile"),
+        (sec(12.25), "horror"),
+        (sec(23.50), "sad"),
     ])
     brother.set_faces([
         (sec(0.0),   "smug"),
-        (sec(4.35),  "smile"),
-        (sec(8.10),  "roar"),
-        (sec(14.70), "laugh"),
+        (sec(4.50),  "smile"),
+        (sec(8.20),  "roar"),
+        (sec(14.80), "laugh"),
     ])
     gf.set_faces([
         (sec(0.0),   "smile"),
-        (sec(9.75),  "shocked"),
-        (sec(20.65), "shocked"),
+        (sec(18.45), "shocked"),
+        (sec(20.75), "shocked"),
     ])
 
     # =========================================================================
-    # FIX 4 & M3/M8: 12 TIGHTLY FRAMED SHOTS (No excess empty space, zero head crop!)
+    # 13 CLEANLY FRAMED CAMERA SHOTS (ZERO SLICED ARMS, ZERO BLACK FRAMES!)
     # =========================================================================
     shots = [
-        # S01 (0.00-2.65s): Tight 1-on-1 court framing — Hero dribbles in facing School Jock (#23)
-        (0.00,  2.65,  (-0.98, -3.45, 1.24), (-0.98, -3.20, 1.24), (-0.98, 0.45, 1.08), (-0.98, 0.45, 1.08), 35, 37,  0.0, None, 0.0),
-        # S02 (2.65-4.35s): Tight medium shot on GF smiling on front bleachers (+5 deg tilt)
-        (2.65,  4.35,  (0.20, 0.45, 1.38),   (0.20, 0.68, 1.38),   (0.20, 3.62, 1.22),  (0.20, 3.62, 1.22),  38, 40,  5.0, None, 0.0),
-        # S03 (4.35-6.45s): Tight shot on Donkey-Cap Brother at Scorer's Table ("SCOREKEEPER" fully legible!)
-        (4.35,  6.45,  (4.35, -0.25, 1.28),  (4.35,  0.00, 1.28),  (4.35, 2.85, 1.08),  (4.35, 2.85, 1.08),  36, 38, -5.0, None, 0.0),
-        # S04 (6.45-8.10s): Low-angle upward tilt tracking Hero leaping high toward rim for dunk!
-        (6.45,  8.10,  (-1.35, -3.45, 1.15), (-1.35, -3.45, 1.15), (-1.35, 0.48, 1.48), (-1.95, 0.48, 2.25), 33, 33,  0.0, None, 0.0),
-        # S05 (8.10-9.75s): Tight close-up on Donkey-Cap Brother yelling into BLACK PA MICROPHONE (-6.5 deg tilt)
-        (8.10,  9.75,  (4.35, 0.45, 1.34),   (4.35, 0.68, 1.34),   (4.35, 3.05, 1.28),  (4.35, 3.05, 1.30),  40, 43, -6.5, None, 0.0),
-        # S06 (9.75-12.15s): Medium shot keeping Brother + BLACK PA MIC + sound rings 100% INSIDE frame (+5.5 deg tilt)
-        (9.75,  12.15, (4.10, -0.35, 1.32),  (4.10, -0.10, 1.32),  (4.25, 2.95, 1.32),  (4.25, 2.95, 1.32),  34, 36,  5.5, 9.80, 0.09),
-        # S07 (12.15-14.70s): Tight low-angle framing Hero + flashing "BABY BALLER!" Jumbotron cleanly (-5 deg tilt)
-        (12.15, 14.70, (0.00, -4.25, 1.22),  (0.00, -3.95, 1.22),  (0.00, 2.15, 2.35),  (0.00, 2.15, 2.38),  29, 31, -5.0, None, 0.0),
-        # S08 (14.70-18.30s): Balanced 2-shot framing BOTH Hero & Brother + Juice Box + Bib (ZERO head cropping!)
-        (14.70, 18.30, (0.00, -3.45, 1.24),  (0.00, -3.12, 1.24),  (0.00, 0.45, 1.12),  (0.00, 0.45, 1.14),  32, 35,  4.5, None, 0.0),
-        # S09 (18.30-20.65s): Unobstructed full bleachers bouncing & laughing + speech bubbles (-4.5 deg tilt)
-        (18.30, 20.65, (-0.30, 0.15, 1.48),  (-0.30, 0.42, 1.48),  (-0.30, 4.45, 1.48), (-0.30, 4.45, 1.48), 32, 34, -4.5, None, 0.0),
-        # S10 (20.65-22.10s): Tight chest-up shot on GF raising BOTH HANDS TO COVER HER FACE (+6 deg tilt)
-        (20.65, 22.10, (0.20, -0.05, 1.28),  (0.20, 0.20, 1.28),   (0.20, 2.75, 1.18),  (0.20, 2.75, 1.20),  39, 42,  6.0, None, 0.0),
-        # S11 (22.10-23.45s): Tight tracking shot — GF walks cleanly out through the REAL open Gym EXIT doors!
-        (22.10, 23.45, (6.50, -3.55, 1.24),  (6.95, -3.55, 1.24),  (8.10, -0.30, 1.18), (8.65, -0.30, 1.18), 34, 34,  0.0, None, 0.0),
-        # S12 (23.45-25.03s): Tight CTA close-up on Hero (wearing Pink Baby Bib!) alone on court, sad face, shrug!
-        (23.45, 25.03, (-0.40, -2.45, 1.24), (-0.40, -2.10, 1.24), (-0.40, 0.45, 1.14), (-0.40, 0.45, 1.16), 38, 42,  0.0, None, 0.0),
+        # S01 (0.00-2.80s): Wider 1-on-1 court shot — Hero & Jock #23 100% inside frame from frame 1 (Fix 7!)
+        (0.00,  2.80,  (-0.75, -4.45, 1.24), (-0.75, -4.15, 1.24), (-0.75, 0.45, 1.08), (-0.75, 0.45, 1.08), 29, 31,  0.0, None, 0.0),
+        # S02 (2.80-4.50s): Medium shot of GF SEATED ON Bleacher Bench 0 (90-deg hips/knees clearly visible! Fix 9!)
+        (2.80,  4.50,  (0.20, 0.55, 1.26),   (0.20, 0.78, 1.26),   (0.20, 3.75, 0.92),  (0.20, 3.75, 0.92),  35, 37,  4.5, None, 0.0),
+        # S03 (4.50-5.80s): Donkey-Cap Brother behind "SCOREKEEPER" table, arms idle (-5 deg tilt)
+        (4.50,  5.80,  (4.35, -0.35, 1.28),  (4.35, -0.10, 1.28),  (4.35, 2.85, 1.08),  (4.35, 2.85, 1.08),  35, 37, -5.0, None, 0.0),
+        # S04 (5.80-6.65s): Fix 6 — Cut directly to the JUMBOTRON SCOREBOARD on word "SCOREBOARD."!
+        (5.80,  6.65,  (0.40, 0.35, 3.75),   (0.40, 0.75, 3.75),   (0.40, 4.75, 4.35),  (0.40, 4.75, 4.35),  36, 40,  0.0, None, 0.0),
+        # S05 (6.65-8.20s): Wider dunk shot — tracks Hero dunk + basketball dropping through net & bouncing twice on court (Fix 5!)
+        (6.65,  8.20,  (-1.65, -4.65, 1.25), (-1.65, -4.65, 1.25), (-1.85, 0.48, 1.85), (-1.85, 0.48, 1.25), 27, 27,  0.0, None, 0.0),
+        # S06 (8.20-9.70s): Medium close-up on Brother yelling with BLACK PA MIC at chest height (face 100% visible! Fix 4!)
+        (8.20,  9.70,  (4.35, 0.05, 1.34),   (4.35, 0.28, 1.34),   (4.35, 3.05, 1.28),  (4.35, 3.05, 1.30),  37, 40, -5.5, None, 0.0),
+        # S07 (9.70-12.25s): Brother yelling "nap!" — mic at chest height, head-centered rings 100% inside frame! (Fix 4!)
+        (9.70,  12.25, (4.35, -0.55, 1.34),  (4.35, -0.28, 1.34),  (4.35, 3.00, 1.34),  (4.35, 3.00, 1.34),  33, 35,  5.0, 9.75, 0.08),
+        # S08 (12.25-14.80s): Low-angle framing Hero (full arms inside!) + flashing "BABY BALLER!" Jumbotron + floor ball!
+        (12.25, 14.80, (-0.10, -4.65, 1.20), (-0.10, -4.35, 1.20), (-0.10, 2.15, 2.25), (-0.10, 2.15, 2.28), 27, 29, -4.5, None, 0.0),
+        # S09 (14.80-18.45s): Wide balanced 2-shot — Hero & Brother + GIANT JUICE BOX (LEFT) + WHITE BIB (RIGHT) 100% INSIDE FRAME!
+        (14.80, 18.45, (-0.12, -4.45, 1.24), (-0.12, -4.08, 1.24), (-0.12, 0.45, 1.10), (-0.12, 0.45, 1.12), 28, 31,  4.0, None, 0.0),
+        # S10 (18.45-20.75s): Bleacher crowd bouncing every 20f + seated GF with EMBARRASSED face (zero corner hair!)
+        (18.45, 20.75, (-0.25, -0.15, 1.42), (-0.25,  0.12, 1.42), (-0.25, 4.35, 1.32), (-0.25, 4.35, 1.32), 30, 32, -4.0, None, 0.0),
+        # S11 (20.75-22.20s): Fix 1 CRITICAL — Crystal-clear CLOSE-UP of GF raising BOTH HANDS to cover embarrassed face!
+        (20.75, 22.20, (0.20, 0.55, 1.32),   (0.20, 0.80, 1.32),   (0.20, 2.75, 1.22),  (0.20, 2.75, 1.24),  38, 41,  5.0, None, 0.0),
+        # S12 (22.20-23.50s): Tracking shot — GF walks briskly out open EXIT doorway (still in frame until cut!)
+        (22.20, 23.50, (6.50, -3.65, 1.24),  (6.95, -3.65, 1.24),  (8.10, -0.30, 1.18), (8.60, -0.30, 1.18), 33, 33,  0.0, None, 0.0),
+        # S13 (23.50-25.03s): Hero alone on court wearing WHITE BIB ("BABY"), full arms inside frame (no edge clip!)
+        (23.50, 25.03, (-0.40, -2.95, 1.22), (-0.40, -2.60, 1.22), (-0.40, 0.45, 1.12), (-0.40, 0.45, 1.14), 34, 37,  0.0, None, 0.0),
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, roll_deg, shake_s, shake_amp in shots:

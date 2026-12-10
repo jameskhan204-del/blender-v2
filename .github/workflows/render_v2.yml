@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: 'Preview 12 shots, render an animatic, or render the full episode'
+        description: 'Preview 13 shots, render an animatic, or render the full episode'
         type: choice
         options: [preview, animatic, full]
         default: preview
@@ -58,7 +58,7 @@ jobs:
           if mode == 'preview':
               output=subprocess.check_output(['python3','shot_plan.py',str(total)],text=True)
               positions=[int(line) for line in output.splitlines()]
-              if positions != [42,106,162,218,265,326,405,498,582,642,682,728]: raise ValueError('Expected the 12 Episode 7 preview frames')
+              if positions != [42,110,155,187,224,268,330,412,505,588,646,686,730]: raise ValueError('Expected the 13 Episode 7 preview frames')
               pieces=[]
               for i in range(8):
                   frames=positions[i::8]
@@ -172,7 +172,7 @@ jobs:
         run: |
           if [ ! -f /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf ]; then sudo apt-get update && sudo apt-get install -y --no-install-recommends fonts-dejavu-core; fi
           python3 -m pip install pillow
-      - name: Build 12-shot 4x4 contact sheet
+      - name: Build 13-shot 4x4 contact sheet
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |

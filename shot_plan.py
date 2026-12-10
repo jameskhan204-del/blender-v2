@@ -1,8 +1,8 @@
-"""Fixed preview frames for Episode 7 v2 (12 exact audio-synced shot midpoints)."""
+"""Fixed preview frames for Episode 7 v3 (13 exact audio-synced shot midpoints)."""
 import sys
 
 PREVIEW_FRAMES = (
-    42, 106, 162, 218, 265, 326, 405, 498, 582, 642, 682, 728
+    42, 110, 155, 187, 224, 268, 330, 412, 505, 588, 646, 686, 730
 )
 
 def get_shot_ranges(total_frames):
