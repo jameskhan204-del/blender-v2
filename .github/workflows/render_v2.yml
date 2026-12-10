@@ -99,17 +99,31 @@ jobs:
         run: curl --fail --location --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
       - name: Install headless software OpenGL
         run: |
-          update_ok=0
-          for i in 1 2 3; do
-            sudo apt-get update --fix-missing -o APT::Update::Error-Mode=any && { update_ok=1; break; }
-            if [ "$i" -lt 3 ]; then sleep 5; fi
-          done
-          if [ "$update_ok" -ne 1 ]; then echo "apt-get update failed after 3 attempts" >&2; exit 1; fi
-          packages=(libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb xauth fonts-dejavu-core)
-          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
-            sleep 5
-            sudo apt-get install -y --no-install-recommends "${packages[@]}"
+          libs=$(ldconfig -p)
+          if command -v xvfb-run >/dev/null && grep -Fq 'libEGL.so.1 ' <<<"$libs" && grep -Fq 'libGL.so.1 ' <<<"$libs"; then
+            echo "OpenGL ready"
+            exit 0
           fi
+          packages=(libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb xauth fonts-dejavu-core)
+          for attempt in 1 2 3 4; do
+            if (( attempt >= 2 )); then
+              sudo rm -rf /var/lib/apt/lists/*
+              for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+                if [[ -f "$source" ]] && grep -Fq azure.archive.ubuntu.com "$source"; then
+                  sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' "$source"
+                fi
+              done
+            fi
+            if sudo apt-get update -o Acquire::Retries=3 --fix-missing -o APT::Update::Error-Mode=any; then
+              egl=libegl1
+              if ! apt-cache show libegl1 >/dev/null 2>&1; then
+                if apt-cache show libegl-mesa0 >/dev/null 2>&1; then egl=libegl-mesa0; else egl=libegl1-mesa; fi
+              fi
+              if sudo apt-get install -y --no-install-recommends "$egl" "${packages[@]}"; then break; fi
+            fi
+            if (( attempt == 4 )); then echo 'OpenGL setup failed after four attempts' >&2; exit 1; fi
+            sleep 8
+          done
       - name: Render frame range
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
