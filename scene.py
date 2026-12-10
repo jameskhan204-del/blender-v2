@@ -708,8 +708,77 @@ class ActorRig:
     def place(self, frame, loc, rot_z=0.0, lean_x=0.0, interp="CONSTANT"):
         key_pose_loc_rot(self.root, frame, loc=loc, rot=(lean_x, 0.0, rot_z), interp=interp)
 
+    def ensure_blink_lids(self):
+        """Creates subtle skin-toned eyelid bars on head_Pivot so M1 idle blink runs every 26 frames."""
+        if getattr(self, "_lids_ready", False):
+            return
+        self._lids_ready = True
+        hp = self.pivots.get("head")
+        if not hp:
+            return
+        bpy.context.view_layer.update()
+        # Measure visible head meshes (excluding hair/cap)
+        vis_meshes = [o for o in walk_descendants(hp) if o.type == "MESH" and not o.hide_render]
+        if not vis_meshes:
+            return
+        mn = Vector((1e9, 1e9, 1e9))
+        mx = Vector((-1e9, -1e9, -1e9))
+        for m in vis_meshes:
+            for v in m.bound_box:
+                wv = m.matrix_world @ Vector(v)
+                mn.x, mn.y, mn.z = min(mn.x, wv.x), min(mn.y, wv.y), min(mn.z, wv.z)
+                mx.x, mx.y, mx.z = max(mx.x, wv.x), max(mx.y, wv.y), max(mx.z, wv.z)
+        h_cx = (mn.x + mx.x) * 0.5
+        eye_z = mn.z + 0.56 * (mx.z - mn.z)
+        front_y = mn.y - 0.014
+        lid_rgba = (0.94, 0.72, 0.54) if self.name == "Narrator" else (0.92, 0.72, 0.56)
+        m_lid = make_mat(f"{self.name}_BlinkLidMat", lid_rgba, rough=0.45)
+        self.blink_lids = []
+        for sx in (-0.084, 0.084):
+            lid_w = Vector((h_cx + sx, front_y, eye_z))
+            loc_l = hp.matrix_world.inverted() @ lid_w
+            lid = add_box(f"{self.name}_Lid_{sx:.2f}", loc_l, (0.095, 0.022, 0.068), m_lid, parent=hp)
+            lid.hide_viewport = True
+            lid.hide_render = True
+            lid.keyframe_insert(data_path="hide_viewport", frame=1)
+            lid.keyframe_insert(data_path="hide_render", frame=1)
+            self.blink_lids.append(lid)
+
+    def add_idle_alive(self, f0, f1, base_loc, rot_z, base_yaw=0.0, base_lean=0.0, period=26):
+        """M1: NO STATUES — subtle body sway + head micro-turn + 3-frame blink loop every 24-30 frames."""
+        self.ensure_blink_lids()
+        hp = self.pivots.get("head")
+        step = 0
+        f = f0
+        while f <= f1:
+            sway_y = 0.020 * (1 if (step % 2 == 1) else -1) if (f0 < f < f1) else 0.0
+            dz = 0.008 if (step % 2 == 1) else 0.0
+            key_pose_loc_rot(
+                self.root, f,
+                loc=(base_loc[0], base_loc[1], base_loc[2] + dz),
+                rot=(base_lean, sway_y, rot_z),
+                interp="BEZIER"
+            )
+            if hp is not None:
+                yaw_off = 0.055 * (1 if (step % 2 == 1) else -1) if (f0 < f < f1) else 0.0
+                key_pose_loc_rot(hp, f, rot=(0.0, 0.0, base_yaw + yaw_off), interp="BEZIER")
+            # 3-frame natural eye blink every loop
+            b_start = f + period // 2
+            if b_start + 3 <= f1 and getattr(self, "blink_lids", None):
+                for lid in self.blink_lids:
+                    lid.hide_viewport = False
+                    lid.hide_render = False
+                    lid.keyframe_insert(data_path="hide_viewport", frame=b_start)
+                    lid.keyframe_insert(data_path="hide_render", frame=b_start)
+                    lid.hide_viewport = True
+                    lid.hide_render = True
+                    lid.keyframe_insert(data_path="hide_viewport", frame=b_start + 3)
+                    lid.keyframe_insert(data_path="hide_render", frame=b_start + 3)
+            f += period
+            step += 1
+
     def pose(self, frame, style="idle", head_yaw=0.0, snap=True):
-        """Rule 1 & 2: ONE locked pose until audio demands a change. Idle = arms straight down at 0 degrees."""
+        """Rule 1 & 2 / M2 & M6: Clean action poses; idle = arms straight down at 0 deg; no empty flexing."""
         if snap and frame > 1:
             for k in ("l_arm", "r_arm", "l_leg", "r_leg", "head"):
                 pv = self.pivots.get(k)
@@ -719,13 +788,13 @@ class ActorRig:
         presets = {
             "idle":         {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "hold_shake":   {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.22, -0.10, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Fix 3: GF turning away in panic/disgust as she drops milkshake (standing upright, turning toward EXIT!)
-            "turn_drop":    {"l_arm": (-0.95, -0.35, 0.0),  "r_arm": (-0.85, 0.42, 0.0),   "l_leg": (0.28, 0, 0), "r_leg": (-0.28, 0, 0)},
+            # Fix 8: GF hands go straight up to her face/cheeks in shock after dropping milkshake!
+            "hands_face":   {"l_arm": (-2.15, 0.34, 0.0),   "r_arm": (-2.15, -0.34, 0.0),  "l_leg": (0.10, 0, 0), "r_leg": (-0.10, 0, 0)},
             "beg":          {"l_arm": (-1.15, 0.28, 0.0),   "r_arm": (-1.15, -0.28, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "hold_mega":    {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.22, 0.04, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "yell_mega":    {"l_arm": (-0.45, -0.28, 0.0),  "r_arm": (-1.62, -0.14, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Fix 2: Red-Haired Brother on table holding Giant White Diaper (LEFT hand) & Pink Pacifier (RIGHT hand)!
+            "yell_mega":    {"l_arm": (-0.42, -0.25, 0.0),  "r_arm": (-1.62, -0.14, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "show_baby":    {"l_arm": (-1.38, -0.26, 0.0),  "r_arm": (-1.38, 0.26, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "show_baby_hi": {"l_arm": (-1.56, -0.24, 0.0),  "r_arm": (-1.56, 0.24, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "shock":        {"l_arm": (-1.10, -0.45, 0.0),  "r_arm": (-1.10, 0.45, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "shrug":        {"l_arm": (-0.48, -0.44, 0.0),  "r_arm": (-0.48, 0.44, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
         }
@@ -738,6 +807,48 @@ class ActorRig:
         hp = self.pivots.get("head")
         if hp:
             key_pose_loc_rot(hp, frame, rot=(0.0, 0.0, head_yaw), interp="CONSTANT" if snap else "BEZIER")
+
+    def walk_in(self, f0, f1, p0, p1, rot_z, keep_r_arm=False):
+        """M7: Real walk cycle — legs swing + opposite arms swing, landing cleanly at idle (0 deg) on f1."""
+        total = max(1, f1 - f0)
+        for f in range(f0, f1 + 1, 3):
+            t = (f - f0) / total
+            x = p0[0] + (p1[0] - p0[0]) * t
+            y = p0[1] + (p1[1] - p0[1]) * t
+            if f >= f1 - 2:
+                self.place(f, (p1[0], p1[1], 0.0), rot_z=rot_z, lean_x=0.0, interp="BEZIER")
+                for k in ("l_leg", "r_leg"):
+                    pv = self.pivots.get(k)
+                    if pv:
+                        key_pose_loc_rot(pv, f, rot=(0.0, 0.0, 0.0), interp="BEZIER")
+                if not keep_r_arm:
+                    for k in ("l_arm", "r_arm"):
+                        pv = self.pivots.get(k)
+                        if pv:
+                            key_pose_loc_rot(pv, f, rot=(0.0, 0.0, 0.0), interp="BEZIER")
+                else:
+                    pv = self.pivots.get("l_arm")
+                    if pv:
+                        key_pose_loc_rot(pv, f, rot=(0.0, 0.0, 0.0), interp="BEZIER")
+            else:
+                phase = (f - f0) * 0.28
+                bob = abs(math.sin(phase)) * 0.032
+                leg_sw = math.sin(phase) * 0.56
+                arm_sw = -math.sin(phase) * 0.52
+                self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.06, interp="LINEAR")
+                for k, val in (("l_leg", leg_sw), ("r_leg", -leg_sw)):
+                    pv = self.pivots.get(k)
+                    if pv:
+                        key_pose_loc_rot(pv, f, rot=(val, 0.0, 0.0), interp="LINEAR")
+                if keep_r_arm:
+                    pv = self.pivots.get("l_arm")
+                    if pv:
+                        key_pose_loc_rot(pv, f, rot=(arm_sw, 0.0, 0.0), interp="LINEAR")
+                else:
+                    for k, val in (("l_arm", arm_sw), ("r_arm", -arm_sw)):
+                        pv = self.pivots.get(k)
+                        if pv:
+                            key_pose_loc_rot(pv, f, rot=(val, 0.0, 0.0), interp="LINEAR")
 
     def sprint(self, f0, f1, p0, p1, rot_z):
         """Fix 3: Fast high-speed SPRINT/RUN cycle (wide 1.15 rad leg stride, pumping arms, forward lean) all the way through EXIT!"""
@@ -930,6 +1041,22 @@ def build_fancy_shopping_mall():
     s1, b1 = build_stylish_mall_shopper("Shopper1", (2.65, -0.35, 0.0), -0.30, (0.14, 0.56, 0.94), (0.12, 0.16, 0.26), (0.16, 0.10, 0.06), hat_rgb=(0.92, 0.16, 0.20), shades=True, laugh_txt="HA HA!")
     s2, b2 = build_stylish_mall_shopper("Shopper2", (3.65, -0.15, 0.0), -0.08, (0.94, 0.22, 0.54), (0.18, 0.22, 0.34), (0.94, 0.78, 0.28), hat_rgb=None, shades=True, laugh_txt="LOL!!")
     s3, b3 = build_stylish_mall_shopper("Shopper3", (4.60, -0.38, 0.0),  0.22, (0.14, 0.74, 0.44), (0.14, 0.14, 0.18), (0.06, 0.06, 0.08), hat_rgb=(0.98, 0.76, 0.14), shades=True, laugh_txt="NO WAY!")
+
+    # Fix 7: Animate crowd shoppers bouncing with laughter (small jump loop every 20 frames during 18.86-21.11s)
+    for si_idx, sp in enumerate([s1, s2, s3]):
+        base_loc = tuple(sp.location)
+        key_pose_loc_rot(sp, 1, loc=base_loc, interp="CONSTANT")
+        f_start = sec(18.86) + si_idx * 3
+        f_end = sec(21.11)
+        f = f_start
+        while f < f_end:
+            key_pose_loc_rot(sp, f, loc=base_loc, interp="BEZIER")
+            if f + 6 <= f_end:
+                key_pose_loc_rot(sp, f + 6, loc=(base_loc[0], base_loc[1], base_loc[2] + 0.14), interp="BEZIER")
+            if f + 12 <= f_end:
+                key_pose_loc_rot(sp, f + 12, loc=base_loc, interp="BEZIER")
+            f += 20
+        key_pose_loc_rot(sp, f_end, loc=base_loc, interp="CONSTANT")
 
     return {"center_table": center_table, "door_l": door_l, "door_r": door_r, "crowd": [s1, s2, s3], "laugh_bubbles": [b1, b2, b3]}
 
@@ -1177,96 +1304,131 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
     set_hierarchy_hidden(props["milkshake_hand"], 1, False)
     key_pose_loc_rot(props["milkshake_hand"], 1, scale=(1, 1, 1), interp="CONSTANT")
 
-    # Open mall glass EXIT doors 90 degrees for GF's sprint in S10
+    # Open mall glass EXIT doors 90 degrees for GF's sprint
     key_pose_loc_rot(world_objs["door_l"], 1, rot=(0, 0, -1.35), interp="CONSTANT")
     key_pose_loc_rot(world_objs["door_r"], 1, rot=(0, 0,  1.35), interp="CONSTANT")
 
     # =========================================================================
-    # 11 MASTER-RULES SHOTS (ROUND 3 SWAPS: RED-HAIRED BROTHER ON TABLE S03-S06!)
+    # 12 AUDIO-SYNCED KINETIC SHOTS (ALL 9 MOTION FIXES + MASTER RULES M1-M9)
     # =========================================================================
 
-    # S01 (0.00 - 3.05s): "I took my girlfriend to the fancy shopping mall for our anniversary,"
-    # Narrator & GF holding her bright pink milkshake cup; Red-Haired Brother stands nearby
-    narrator.place(sec(0.0), (-0.85, -0.35, 0.0), rot_z=0.22)
-    narrator.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
-    gf.place(sec(0.0), (-1.70, -0.30, 0.0), rot_z=0.35)
+    # FIX 1 (0.00 - 3.05s): Hero + GF WALK INTO frame from left (0.0-1.65s), stop at table on "ANNIVERSARY" (~1.65s),
+    # GF turns head toward Hero at 2.0s, plus M1 idle sway + blink!
+    narrator.walk_in(sec(0.0), sec(1.65), (-2.65, -0.35, 0.0), (-0.85, -0.35, 0.0), rot_z=0.18, keep_r_arm=False)
+    narrator.pose(sec(1.65), "idle", head_yaw=-0.12, snap=False)
+    narrator.add_idle_alive(sec(1.68), sec(3.00), (-0.85, -0.35, 0.0), 0.18, base_yaw=-0.12, period=26)
+
     gf.pose(sec(0.0), "hold_shake", head_yaw=0.0, snap=False)
-    table_brother.place(sec(0.0), (1.15, -0.20, 0.0), rot_z=-0.45)
+    gf.walk_in(sec(0.0), sec(1.65), (-3.50, -0.30, 0.0), (-1.70, -0.30, 0.0), rot_z=0.35, keep_r_arm=True)
+    gf.pose(sec(1.65), "hold_shake", head_yaw=0.0, snap=False)
+    # GF turns head toward Hero at 2.0s!
+    hp_gf = gf.pivots.get("head")
+    if hp_gf:
+        key_pose_loc_rot(hp_gf, sec(1.95), rot=(0.0, 0.0, 0.0), interp="BEZIER")
+        key_pose_loc_rot(hp_gf, sec(2.15), rot=(0.0, 0.0, -0.42), interp="BEZIER")
+    gf.add_idle_alive(sec(2.18), sec(3.00), (-1.70, -0.30, 0.0), 0.35, base_yaw=-0.42, period=26)
+
+    table_brother.place(sec(0.0), (1.05, -0.25, 0.0), rot_z=-0.45)
     table_brother.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
 
-    # S02 (3.05 - 6.03s): "and my brother begged to plan a romantic surprise."
-    # Red-Haired Brother (Sunglasses, Black Hoodie) begs with clasped hands beside Narrator
-    table_brother.place(sec(3.05), (0.85, -0.30, 0.0), rot_z=-0.45)
-    table_brother.pose(sec(3.05), "beg", head_yaw=0.0)
-    narrator.place(sec(3.05), (-0.45, -0.35, 0.0), rot_z=0.35)
-    narrator.pose(sec(3.05), "idle", head_yaw=0.0)
+    # FIX 2 & 3 (3.05 - 6.03s): Cut on word "BROTHER" (3.05s) to 2-shot that INCLUDES Brother;
+    # Brother's arms stay IDLE at sides (0 deg) — NO empty raised hands! Hero & Brother have M1 sway + blink.
+    table_brother.place(sec(3.05), (0.78, -0.30, 0.0), rot_z=-0.48)
+    table_brother.pose(sec(3.05), "idle", head_yaw=-0.18)
+    table_brother.add_idle_alive(sec(3.08), sec(5.98), (0.78, -0.30, 0.0), -0.48, base_yaw=-0.18, period=26)
+
+    narrator.place(sec(3.05), (-0.52, -0.35, 0.0), rot_z=0.42)
+    narrator.pose(sec(3.05), "idle", head_yaw=0.16)
+    narrator.add_idle_alive(sec(3.08), sec(5.98), (-0.52, -0.35, 0.0), 0.42, base_yaw=0.16, period=26)
 
     # S03 (6.03 - 8.20s): "Suddenly, he jumped on the food court table with a giant megaphone..."
-    # Fix 1: RED-HAIRED BROTHER (Red Hair, Black Hoodie, Sunglasses) physically jumps ON TOP of the round table (z = 0.88)!
-    pop_visible(props["megaphone"], sec(6.03), frame_off=sec(10.23), target_scale=(1, 1, 1))
-    table_brother.place(sec(6.03), (0.85, -0.30, 0.0), rot_z=-0.25, interp="BEZIER")
-    table_brother.place(sec(6.22), (0.42, 0.02, 1.38), rot_z=-0.12, interp="BEZIER")
-    table_brother.place(sec(6.42), (0.0, 0.25, 0.88), rot_z=0.0, interp="CONSTANT")
+    # Megaphone already in Brother's right hand; Brother leaps onto table (6.03-6.45s) and stays alive on table!
+    pop_visible(props["megaphone"], sec(6.03), frame_off=sec(13.30), target_scale=(1, 1, 1))
+    table_brother.place(sec(6.03), (0.78, -0.30, 0.0), rot_z=-0.25, interp="BEZIER")
+    table_brother.place(sec(6.24), (0.40, 0.02, 1.42), rot_z=-0.12, interp="BEZIER")
+    table_brother.place(sec(6.45), (0.0, 0.25, 0.88), rot_z=0.0, interp="CONSTANT")
     table_brother.pose(sec(6.03), "hold_mega", head_yaw=0.0)
-    narrator.place(sec(6.03), (-1.15, -0.35, 0.0), rot_z=0.35)
-    narrator.pose(sec(6.03), "idle", head_yaw=0.0)
-    # GF holds milkshake cup looking shocked!
-    gf.place(sec(6.03), (-1.92, -0.30, 0.0), rot_z=0.38)
-    gf.pose(sec(6.03), "hold_shake", head_yaw=0.0)
+    table_brother.add_idle_alive(sec(6.48), sec(8.15), (0.0, 0.25, 0.88), 0.0, base_yaw=0.0, period=24)
 
-    # S04 (8.20 - 10.23s): "...and screamed," — Red-Haired Brother on table raises megaphone!
+    narrator.place(sec(6.03), (-1.15, -0.35, 0.0), rot_z=0.35)
+    narrator.pose(sec(6.03), "shock", head_yaw=0.18)
+    narrator.add_idle_alive(sec(6.06), sec(8.15), (-1.15, -0.35, 0.0), 0.35, base_yaw=0.18, period=26)
+
+    gf.place(sec(6.03), (-1.92, -0.30, 0.0), rot_z=0.38)
+    gf.pose(sec(6.03), "hold_shake", head_yaw=0.15)
+    gf.add_idle_alive(sec(6.06), sec(8.15), (-1.92, -0.30, 0.0), 0.38, base_yaw=0.15, period=26)
+
+    # FIX 4 (8.20 - 13.30s): Brother raises megaphone on "screamed" (8.20s), keeps OPEN-MOUTH YELL ("roar")
+    # for the ENTIRE 9-12s megaphone beat, and sound rings stay visible 9-12s then fade out at 13.0s!
     table_brother.place(sec(8.20), (0.0, 0.25, 0.88), rot_z=0.0)
     table_brother.pose(sec(8.20), "yell_mega", head_yaw=0.0)
+    table_brother.add_idle_alive(sec(8.25), sec(13.25), (0.0, 0.25, 0.88), 0.0, base_yaw=0.0, period=24)
 
-    # S05 (10.23 - 13.31s): "Everyone, my bro still needs a nightlight!"
-    # Fix 2: RED-HAIRED BROTHER ON TABLE holds GIANT WHITE DIAPER (LEFT hand) & PINK PACIFIER (RIGHT hand) in S05-S06!
-    table_brother.place(sec(10.23), (0.0, 0.25, 0.88), rot_z=0.0)
-    table_brother.pose(sec(10.23), "show_baby", head_yaw=0.0)
-    pop_visible(props["diaper"], sec(10.23), target_scale=(1, 1, 1))
-    pop_visible(props["pacifier"], sec(10.23), target_scale=(1, 1, 1))
-    narrator.place(sec(10.23), (-1.18, -0.30, 0.0), rot_z=0.18)
-    narrator.pose(sec(10.23), "shock", head_yaw=0.0)
-    gf.place(sec(10.23), (-1.95, -0.30, 0.0), rot_z=0.32)
-    gf.pose(sec(10.23), "hold_shake", head_yaw=0.0)
+    # S05 (10.23 - 13.30s): Wide shot on "Everyone, my bro still needs a nightlight!" — Hero fully inside frame (FIX 5)!
+    narrator.place(sec(10.23), (-1.15, -0.30, 0.0), rot_z=0.18)
+    narrator.pose(sec(10.23), "shock", head_yaw=0.12)
+    narrator.add_idle_alive(sec(10.26), sec(13.25), (-1.15, -0.30, 0.0), 0.18, base_yaw=0.12, period=26)
+    gf.place(sec(10.23), (-1.92, -0.30, 0.0), rot_z=0.32)
+    gf.pose(sec(10.23), "hold_shake", head_yaw=0.15)
 
-    # 3 sound rings burst from Red-Haired Brother's shout in S05 and fade out completely within 8 frames!
+    # Sound rings visible across the entire 9.0s -> 12.8s megaphone yell beat, fading cleanly by 13.0s!
     for ri, sr in enumerate(props["sound_rings"]):
-        f_on = sec(10.23) + ri * 2
-        f_mid = f_on + 4
-        f_off = f_on + 8
+        f_on = sec(9.0) + ri * 8
+        f_peak = sec(11.8) + ri * 4
+        f_off = sec(13.0)
         set_hierarchy_hidden(sr, 1, True)
         set_hierarchy_hidden(sr, f_on - 1, True)
         set_hierarchy_hidden(sr, f_on, False)
         set_hierarchy_hidden(sr, f_off, True)
         key_pose_loc_rot(sr, max(1, f_on - 1), loc=(0.0, -0.05, 2.30), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
-        key_pose_loc_rot(sr, f_on, loc=(0.0, -0.10, 2.30), scale=(0.85, 0.85, 0.85), interp="BEZIER")
-        key_pose_loc_rot(sr, f_mid, loc=(0.0, -0.45, 2.30), scale=(2.10, 2.10, 2.10), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off - 1, loc=(0.0, -0.78, 2.30), scale=(0.15, 0.15, 0.15), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off, loc=(0.0, -0.80, 2.30), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        key_pose_loc_rot(sr, f_on, loc=(0.0, -0.12, 2.30), scale=(0.90 + ri * 0.25, 0.90 + ri * 0.25, 0.90), interp="BEZIER")
+        key_pose_loc_rot(sr, f_peak, loc=(0.0, -0.42, 2.30), scale=(1.85 + ri * 0.35, 1.85 + ri * 0.35, 1.0), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off - 4, loc=(0.0, -0.55, 2.30), scale=(0.20, 0.20, 0.20), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off, loc=(0.0, -0.60, 2.30), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
-    # S06 (13.31 - 16.81s): "Then he pulled out a giant diaper and a sparkly pink pacifier,"
-    # Close low-angle shot of RED-HAIRED BROTHER on table holding WHITE DIAPER (left) & PINK PACIFIER (right)!
+    # FIX 6 (13.31 - 16.81s): Diaper + Pacifier close-up with slow push-in;
+    # Brother lifts diaper on "DIAPER" (~14.4s) and lifts pacifier on "PACIFIER" (~15.7s)!
     table_brother.place(sec(13.31), (0.0, 0.25, 0.88), rot_z=0.0)
     table_brother.pose(sec(13.31), "show_baby", head_yaw=0.0)
+    pop_visible(props["diaper"], sec(13.31), target_scale=(1, 1, 1))
+    pop_visible(props["pacifier"], sec(13.31), target_scale=(1, 1, 1))
+    # Lift left arm (diaper) on "DIAPER" (14.35s) and right arm (pacifier) on "PACIFIER" (15.65s)
+    pv_l = table_brother.pivots.get("l_arm")
+    pv_r = table_brother.pivots.get("r_arm")
+    if pv_l:
+        key_pose_loc_rot(pv_l, sec(14.30), rot=(-1.38, -0.26, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_l, sec(14.55), rot=(-1.62, -0.22, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_l, sec(15.20), rot=(-1.42, -0.26, 0.0), interp="BEZIER")
+    if pv_r:
+        key_pose_loc_rot(pv_r, sec(15.55), rot=(-1.38, 0.26, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_r, sec(15.80), rot=(-1.62, 0.22, 0.0), interp="BEZIER")
+        key_pose_loc_rot(pv_r, sec(16.50), rot=(-1.42, 0.26, 0.0), interp="BEZIER")
+    table_brother.add_idle_alive(sec(13.35), sec(16.75), (0.0, 0.25, 0.88), 0.0, base_yaw=0.0, period=24)
 
-    # S07 (16.81 - 18.86s): "yelling, 'Who's a big baby?!'" — Tight horror reaction on Narrator + temple sweat drop!
-    narrator.place(sec(16.81), (-1.18, -0.30, 0.0), rot_z=0.0)
+    # S07 (16.81 - 18.86s): "yelling, 'Who's a big baby?!'" — Tight horror reaction on Hero + temple sweat drop
+    narrator.place(sec(16.81), (-1.15, -0.30, 0.0), rot_z=0.0)
     narrator.pose(sec(16.81), "shock", head_yaw=0.0)
+    narrator.add_idle_alive(sec(16.84), sec(18.80), (-1.15, -0.30, 0.0), 0.0, base_yaw=0.0, period=24)
     pop_visible(props["sweat_drop"], sec(16.81), target_scale=(1, 1, 1))
 
-    # S08 (18.86 - 21.11s): "The whole mall started laughing and recording!"
+    # FIX 7 (18.86 - 21.11s): Crowd bounces laughing (20-frame jump loop in build_fancy_shopping_mall), phones up,
+    # with a fresh crowd angle cut at 20.1s (S08b -> S09)!
     for bi, lb in enumerate(world_objs["laugh_bubbles"]):
         pop_visible(lb, sec(18.90) + bi * 2, frame_off=sec(21.11), target_scale=(1, 1, 1))
 
-    # S09 (21.11 - 22.35s): "My girlfriend dropped her milkshake..."
-    # Fix 2: GF recoils & turns away with SHOCKED face (wide eyes, open mouth), empty hands, cup tumbling into small splash!
+    # FIX 8 (21.11 - 24.05s):
+    # - 21.11 - 22.35s: GF drops milkshake cup (tumbles into small splash), then GF's HANDS GO TO HER FACE in shock!
+    # - 22.35 - 24.05s: GF sprints out the open EXIT doors using the approved fast RUN cycle!
     narrator.place(sec(21.11), (-0.15, 0.35, 0.0), rot_z=0.0)
-    gf.place(sec(21.11), (-1.90, -0.25, 0.0), rot_z=0.32)
-    gf.pose(sec(21.11), "turn_drop", head_yaw=-0.10)
+    gf.place(sec(21.11), (-1.90, -0.25, 0.0), rot_z=0.25)
+    gf.pose(sec(21.11), "shock", head_yaw=-0.08)
+    # Hands go to face right after dropping the cup (21.45s)!
+    gf.pose(sec(21.45), "hands_face", head_yaw=-0.10, snap=False)
+    gf.add_idle_alive(sec(21.48), sec(22.30), (-1.90, -0.25, 0.0), 0.25, base_yaw=-0.10, period=24)
+
     set_hierarchy_hidden(props["milkshake_hand"], sec(21.11) - 1, False)
     set_hierarchy_hidden(props["milkshake_hand"], sec(21.11), True)
     pop_visible(props["milkshake_drop"], sec(21.11), target_scale=(1, 1, 1))
-    # Cup falls & tumbles sideways right above the splash at frame 648 (21.57s), then lands beside splash at 21.75s!
     key_pose_loc_rot(props["milkshake_drop"], sec(21.11), loc=(-1.48, -0.45, 0.96), rot=(0.35, 0.25, 0.10), interp="BEZIER")
     key_pose_loc_rot(props["milkshake_drop"], sec(21.55), loc=(-1.42, -0.44, 0.26), rot=(1.32, 0.55, 0.35), interp="BEZIER")
     key_pose_loc_rot(props["milkshake_drop"], sec(21.75), loc=(-1.38, -0.42, 0.09), rot=(1.58, 0.65, 0.45), interp="CONSTANT")
@@ -1275,7 +1437,7 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
     for i, sd in enumerate(props["splash_drops"]):
         f_on = sec(21.45)
         f_mid = f_on + 4
-        f_off = f_on + 8
+        f_off = f_on + 22
         set_hierarchy_hidden(sd, 1, True)
         set_hierarchy_hidden(sd, f_on - 1, True)
         set_hierarchy_hidden(sd, f_on, False)
@@ -1286,37 +1448,35 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
         key_pose_loc_rot(sd, max(1, f_on - 1), loc=(x0, y0, z0), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
         key_pose_loc_rot(sd, f_on, loc=(x0, y0, z0), scale=(1.0, 1.0, 1.0), interp="BEZIER")
         key_pose_loc_rot(sd, f_mid, loc=((x0 + x1) * 0.5, (y0 + y1) * 0.5, z1), scale=(1.0, 1.0, 1.0), interp="BEZIER")
-        key_pose_loc_rot(sd, f_off - 1, loc=(x1, y1, 0.10), scale=(0.1, 0.1, 0.1), interp="BEZIER")
-        key_pose_loc_rot(sd, f_off, loc=(x1, y1, 0.08), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        key_pose_loc_rot(sd, f_off - 4, loc=(x1, y1, 0.08), scale=(0.15, 0.15, 0.15), interp="BEZIER")
+        key_pose_loc_rot(sd, f_off, loc=(x1, y1, 0.06), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
-    # S10 (22.35 - 24.10s): "...and sprinted out the exit."
-    # Fix 3: Fast SPRINT/RUN cycle across the mall floor straight out the EXIT door!
-    gf.sprint(sec(22.35), sec(24.05), (5.20, -0.25, 0.0), (9.55, -0.25, 0.0), rot_z=1.57)
+    # Approved fast sprint/run cycle toward EXIT door (22.35 - 24.00s)
+    gf.sprint(sec(22.35), sec(24.00), (5.20, -0.25, 0.0), (9.55, -0.25, 0.0), rot_z=1.57)
 
-    # S11 (24.10 - 25.31s): "Comment what you'd do!"
-    narrator.place(sec(24.10), (-1.18, -0.30, 0.0), rot_z=0.0)
-    narrator.pose(sec(24.10), "shrug", head_yaw=0.0)
+    # FIX 9 (24.00 - 25.31s): Cut BACK to Hero ALONE in the food court, SAD face, slow push-in, never ending on empty wall!
+    table_brother.place(sec(24.00), (16.0, 4.0, 0.0), rot_z=0.0)
+    narrator.place(sec(24.00), (-1.15, -0.30, 0.0), rot_z=0.0)
+    narrator.pose(sec(24.00), "shrug", head_yaw=0.0)
+    narrator.add_idle_alive(sec(24.03), sec(25.31), (-1.15, -0.30, 0.0), 0.0, base_yaw=0.0, period=26)
 
     # =========================================================================
-    # RULE 16: FACE CHANGES STRICTLY ON AUDIO BEATS
+    # M4: FACE LOCK (Yelling Brother stays open-mouth "roar" 8.20 -> 13.30s!)
     # =========================================================================
     narrator.set_faces([
         (sec(0.0),   "smile"),
         (sec(3.05),  "smug"),
         (sec(6.03),  "shocked"),
-        (sec(10.23), "shocked"),
         (sec(16.81), "horror"),
-        (sec(24.10), "sad"),
+        (sec(24.00), "sad"),
     ])
     table_brother.set_faces([
         (sec(0.0),   "smug"),
         (sec(3.05),  "smile"),
-        (sec(6.03),  "roar"),
+        (sec(6.03),  "evil"),
         (sec(8.20),  "roar"),
-        (sec(10.23), "roar"),
         (sec(13.31), "smile"),
     ])
-    # Fix 3: GF shocked/scared from S03 through S08, then pure disgust in S09-S10!
     gf.set_faces([
         (sec(0.0),   "smile"),
         (sec(6.03),  "shocked"),
@@ -1324,31 +1484,33 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
     ])
 
     # =========================================================================
-    # 11 MASTER-RULES CAMERA SHOTS
+    # M3 & M8: 12 CAMERA SHOTS (<=2.5s cuts, single move per shot, ends on Hero!)
     # =========================================================================
     shots = [
-        # S01: Fancy Shopping Mall Atrium & Food Court — Narrator & GF holding bright pink milkshake
-        (0.00,  3.05,  (-1.25, -4.45, 1.30), (-1.25, -4.15, 1.30), (-1.25, -0.30, 1.08), (-1.25, -0.30, 1.08), 32, 34,  0.0, None, 0.0),
-        # S02: Red-Haired Brother (Sunglasses) begging beside Narrator (+6 deg Dutch tilt)
-        (3.05,  6.03,  (0.20, -3.95, 1.26),  (0.20, -3.68, 1.26),  (0.20, -0.32, 1.06),  (0.20, -0.32, 1.06),  34, 36,  6.0, None, 0.0),
-        # S03: Low-angle wide shot — Red-Haired Brother on table holding megaphone, Narrator & shocked GF below!
-        (6.03,  8.20,  (-0.55, -5.25, 1.15), (-0.55, -4.92, 1.15), (-0.55, 0.15, 1.66),  (-0.55, 0.15, 1.66),  27, 29,  0.0, None, 0.0),
-        # S04: Dramatic low-angle shot looking UP at Red-Haired Brother on table screaming into megaphone (-7 deg tilt!)
+        # S01 (0.00-3.05s): Wide food court — Hero & GF walk in from left & stop at table on "ANNIVERSARY" (5% push-in)
+        (0.00,  3.05,  (-1.35, -4.65, 1.30), (-1.35, -4.35, 1.30), (-1.35, -0.30, 1.08), (-1.35, -0.30, 1.08), 31, 33,  0.0, None, 0.0),
+        # S02 (3.05-6.03s): Cut on "BROTHER" to 2-shot including Hero & idle-armed Brother (+6 deg tilt, 6% push-in)
+        (3.05,  6.03,  (0.12, -4.15, 1.26),  (0.12, -3.88, 1.26),  (0.12, -0.32, 1.08),  (0.12, -0.32, 1.08),  33, 35,  6.0, None, 0.0),
+        # S03 (6.03-8.20s): Low-angle wide — Brother leaps onto table with megaphone; Hero & GF fully inside frame!
+        (6.03,  8.20,  (-0.55, -5.35, 1.15), (-0.55, -5.02, 1.15), (-0.55, 0.15, 1.66),  (-0.55, 0.15, 1.66),  26, 28,  0.0, None, 0.0),
+        # S04 (8.20-10.23s): Low-angle close-up on Brother raising megaphone & open-mouth yelling (-7 deg tilt, 7% push-in)
         (8.20,  10.23, (0.0, -3.25, 1.35),   (0.0, -2.98, 1.35),   (0.0, 0.25, 2.02),    (0.0, 0.25, 2.04),    35, 38, -7.0, None, 0.0),
-        # S05: Low-angle wide shot — Red-Haired Brother on table holding WHITE DIAPER & PINK PACIFIER + 3 sound rings!
-        (10.23, 13.31, (-0.55, -5.25, 1.18), (-0.55, -4.92, 1.18), (-0.55, 0.10, 1.64),  (-0.55, 0.10, 1.64),  27, 29,  6.5, 10.25, 0.12),
-        # S06: Low-angle close-up of Red-Haired Brother on table holding GIANT WHITE DIAPER (left) & PINK PACIFIER (right)!
-        (13.31, 16.81, (0.0, -3.60, 1.42),   (0.0, -3.32, 1.42),   (0.0, 0.25, 1.98),    (0.0, 0.25, 2.00),    33, 36, -6.0, None, 0.0),
-        # S07: Tight horror reaction on Narrator with temple sweat drop (+8 deg Dutch tilt)
-        (16.81, 18.86, (-1.18, -2.48, 1.24), (-1.18, -2.24, 1.24), (-1.18, -0.30, 1.18), (-1.18, -0.30, 1.20), 40, 43,  8.0, None, 0.0),
-        # S08: Approved stylish mall-goers recording on phones with Laugh VFX bubbles (-5.5 deg tilt!)
-        (18.86, 21.11, (3.62, -4.65, 1.38),  (3.62, -4.32, 1.38),  (3.62, -0.25, 1.22),  (3.62, -0.25, 1.22),  30, 32, -5.5, None, 0.0),
-        # S09: GF turning away in disgust as milkshake falls & splashes into pink puddle on floor (+7 deg tilt!)
-        (21.11, 22.35, (-1.72, -3.35, 1.18), (-1.72, -3.08, 1.18), (-1.68, -0.28, 0.94), (-1.68, -0.28, 0.94), 37, 40,  7.0, None, 0.0),
-        # S10: Low-angle side-rear sprint shot — GF mid-stride SPRINTING toward the framed glass Mall EXIT doors!
-        (22.35, 24.10, (5.85, -4.15, 1.18),  (6.25, -3.85, 1.18),  (7.85, -0.25, 1.28),  (8.35, -0.25, 1.28),  30, 32,  0.0, None, 0.0),
-        # S11: Chest-up CTA close-up of Narrator shrugging in mall food court with temple sweat drop (level 0 deg)
-        (24.10, 25.31, (-1.18, -2.65, 1.24), (-1.18, -2.45, 1.24), (-1.18, -0.30, 1.14), (-1.18, -0.30, 1.16), 38, 41,  0.0, None, 0.0),
+        # S05 (10.23-13.30s): Wide megaphone yell + sound rings (9-12s), Hero 100% inside frame (no sleeve crop!)
+        (10.23, 13.30, (-0.55, -5.45, 1.18), (-0.55, -5.12, 1.18), (-0.55, 0.10, 1.64),  (-0.55, 0.10, 1.64),  26, 28,  6.0, 10.25, 0.10),
+        # S06 (13.30-16.81s): Slow push-in on diaper + pacifier close-up as Brother lifts each prop on its word!
+        (13.30, 16.81, (0.0, -3.65, 1.44),   (0.0, -3.15, 1.44),   (0.0, 0.25, 1.98),    (0.0, 0.25, 2.02),    33, 38, -6.0, None, 0.0),
+        # S07 (16.81-18.86s): Tight horror reaction on Hero with temple sweat drop (+8 deg tilt, 7% push-in)
+        (16.81, 18.86, (-1.15, -2.55, 1.24), (-1.15, -2.30, 1.24), (-1.15, -0.30, 1.18), (-1.15, -0.30, 1.20), 39, 42,  8.0, None, 0.0),
+        # S08 (18.86-20.05s): Crowd angle 1 — Mall shoppers bouncing laughing & recording on phones (-5.5 deg tilt)
+        (18.86, 20.05, (3.62, -4.65, 1.38),  (3.62, -4.42, 1.38),  (3.62, -0.25, 1.22),  (3.62, -0.25, 1.22),  30, 32, -5.5, None, 0.0),
+        # S09 (20.05-21.11s): New crowd angle 2 at 20-21s — Low-angle reverse pan across laughing shoppers (+5 deg tilt)
+        (20.05, 21.11, (2.35, -3.95, 1.12),  (2.75, -3.75, 1.12),  (3.75, -0.25, 1.28),  (3.95, -0.25, 1.28),  33, 35,  5.0, None, 0.0),
+        # S10 (21.11-22.35s): GF drops milkshake into small splash & puts hands to her shocked face (+7 deg tilt)
+        (21.11, 22.35, (-1.72, -3.35, 1.18), (-1.72, -3.08, 1.18), (-1.68, -0.28, 0.96), (-1.68, -0.28, 0.98), 37, 40,  7.0, None, 0.0),
+        # S11 (22.35-24.00s): GF sprinting out the framed glass EXIT doors (approved fast run cycle!)
+        (22.35, 24.00, (5.85, -4.15, 1.18),  (6.25, -3.85, 1.18),  (7.85, -0.25, 1.28),  (8.35, -0.25, 1.28),  30, 32,  0.0, None, 0.0),
+        # S12 (24.00-25.31s): Cut BACK to Hero ALONE in food court, sad face, slow push-in, never ending on empty wall!
+        (24.00, 25.31, (-1.15, -2.85, 1.24), (-1.15, -2.42, 1.24), (-1.15, -0.30, 1.14), (-1.15, -0.30, 1.16), 37, 42,  0.0, None, 0.0),
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, roll_deg, shake_s, shake_amp in shots:
