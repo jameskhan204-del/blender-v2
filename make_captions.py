@@ -13,17 +13,17 @@ def ass_time_frame(f):
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
 SEGMENTS = [
-    (0.02,  4.27, "I challenged the school jock to a one-on-one basketball game to impress my girlfriend on the bleachers,"),
-    (4.56,  6.25, "and my brother offered to run the scoreboard."),
-    (6.72,  7.83, "Right as I jumped for a dunk,"),
-    (8.10,  9.37, "he hit the PA mic and yelled,"),
-    (9.71,  10.08, "Look out,"),
-    (10.37, 11.97, "Mommy's little champ needs his nap!"),
-    (12.32, 14.56, "Then the jumbotron flashed BABY BALLER,"),
-    (14.90, 18.09, "and he sprinted onto the court with a giant juice box and a pink bib!"),
-    (18.56, 20.41, "The entire bleachers burst out laughing!"),
-    (20.90, 23.06, "My girlfriend covered her face and walked out of the gym."),
-    (23.58, 24.48, "Comment what you'd do!"),
+    (0.00,  4.40, "I challenged the school jock to a one-on-one basketball game to impress my girlfriend on the bleachers,"),
+    (4.40,  6.50, "and my brother offered to run the scoreboard."),
+    (6.50,  8.00, "Right as I jumped for a dunk,"),
+    (8.00,  9.55, "he hit the PA mic and yelled,"),
+    (9.55,  10.25, "Look out,"),
+    (10.25, 12.15, "Mommy's little champ needs his nap!"),
+    (12.15, 14.70, "Then the jumbotron flashed BABY BALLER,"),
+    (14.70, 18.30, "and he sprinted onto the court with a giant juice box and a pink bib!"),
+    (18.30, 20.65, "The entire bleachers burst out laughing!"),
+    (20.65, 23.30, "My girlfriend covered her face and walked out of the gym."),
+    (23.30, 25.03, "Comment what you'd do!"),
 ]
 
 def main():
@@ -36,7 +36,6 @@ def main():
 
     res_x = 720
     res_y = 1280
-    # MarginV=115 places single-word captions cleanly in upper safe zone above Jumbotron (zero overlap!)
     header = f"""[Script Info]
 ScriptType: v4.00+
 PlayResX: {res_x}
@@ -59,7 +58,6 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
         "COURT", "GIANT", "JUICE", "BOX", "PINK", "BIB", "LAUGHING", "WALKED", "GYM"
     }
 
-    # Build strict integer-frame word spans so two words NEVER overlap on any frame!
     raw_words = []
     for s0, s1, seg_text in SEGMENTS:
         words = [w for w in re.split(r"\s+", seg_text.strip()) if w]
@@ -74,15 +72,15 @@ Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
             raw_words.append((t, t + dt, w))
             t += dt
 
+    total_frames = int(round(float(args.duration) * FPS))
     lines = [header]
-    prev_end_f = -1
+    prev_end_f = 0
     for i, (t0, t1, w) in enumerate(raw_words):
-        f0 = max(prev_end_f + 1, int(round(t0 * FPS)))
+        f0 = 0 if i == 0 else prev_end_f
         if i + 1 < len(raw_words):
-            next_f0 = int(round(raw_words[i + 1][0] * FPS))
-            f1 = max(f0 + 1, min(int(round(t1 * FPS)), next_f0 - 1))
+            f1 = max(f0 + 1, int(round(t1 * FPS)))
         else:
-            f1 = max(f0 + 2, int(round(t1 * FPS)))
+            f1 = max(f0 + 1, total_frames)
         prev_end_f = f1
 
         clean = w.upper()

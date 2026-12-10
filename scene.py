@@ -18,7 +18,7 @@ from hero_red import build_hero_red
 from characters.hero_gf import build_hero_gf
 
 FPS = 30
-TEX_DIR = "/tmp/ep7_v4_tex"
+TEX_DIR = "/tmp/ep7_v5_tex"
 os.makedirs(TEX_DIR, exist_ok=True)
 
 
@@ -965,8 +965,8 @@ class ActorRig:
             "hold_mic":        {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.62, -0.38, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "show_baby":       {"l_arm": (-1.32, 0.14, 0.0),   "r_arm": (-1.35, 0.16, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "hold_juice_only": {"l_arm": (-1.28, 0.14, 0.0),   "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Fix 5: GF raises BOTH HANDS HIGH & INWARD right over her eyes on "MY"!
-            "hands_face":      {"l_arm": (-2.76, 0.44, -0.16), "r_arm": (-2.76, -0.44, 0.16), "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 5: Rotate both arm/hand bones up & inward so hands physically touch her face/eyes!
+            "hands_face":      {"l_arm": (-2.48, 0.62, -0.34), "r_arm": (-2.48, -0.62, 0.34), "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "shock":           {"l_arm": (-1.05, -0.38, 0.0),  "r_arm": (-1.05, 0.38, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "shrug":           {"l_arm": (-0.45, -0.34, 0.0),  "r_arm": (-0.45, 0.34, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
         }
@@ -980,21 +980,23 @@ class ActorRig:
         if hp:
             key_pose_loc_rot(hp, frame, rot=(0.0, 0.0, head_yaw), interp="CONSTANT" if snap else "BEZIER")
 
-    def walk_cycle(self, f0, f1, p0, p1, rot_z, keep_arms=False):
-        """M7 & Fix 3: Calibrated zero-foot-slide walk cycle (stride frequency matched to world distance!)."""
+    def walk_cycle(self, f0, f1, p0, p1, rot_z=None, keep_arms=False):
+        """M7 & Fix 1: Hips & feet ALWAYS face exact travel direction (atan2(dy, dx) + pi/2 so local -Y forward aligns with velocity!)."""
+        dx, dy = p1[0] - p0[0], p1[1] - p0[1]
+        dist = math.hypot(dx, dy)
+        if rot_z is None:
+            rot_z = (math.atan2(dy, dx) + math.pi * 0.5) if dist > 1e-4 else 0.0
         total = max(1, f1 - f0)
-        dist = math.hypot(p1[0] - p0[0], p1[1] - p0[1])
         leg_len = self.height * 0.38
-        swing_amp = 0.62
-        # Step length = 2 * leg_len * sin(swing_amp) -> exact half-cycles = dist / step_len (zero foot sliding!)
-        step_len = max(0.30, 2.0 * leg_len * math.sin(swing_amp))
+        swing_amp = 0.68
+        step_len = max(0.28, 2.0 * leg_len * math.sin(swing_amp))
         num_steps = max(2.0, dist / step_len)
         total_phase = num_steps * math.pi
 
         for f in range(f0, f1 + 1, 2):
             t = (f - f0) / total
-            x = p0[0] + (p1[0] - p0[0]) * t
-            y = p0[1] + (p1[1] - p0[1]) * t
+            x = p0[0] + dx * t
+            y = p0[1] + dy * t
             if f >= f1 - 1:
                 self.place(f, (p1[0], p1[1], 0.0), rot_z=rot_z, lean_x=0.0, interp="CONSTANT")
                 for k in ("l_leg", "r_leg"):
@@ -1008,11 +1010,10 @@ class ActorRig:
                             key_pose_loc_rot(pv, f, rot=(0.0, 0.0, 0.0), interp="CONSTANT")
             else:
                 phase = t * total_phase
-                # Grounded hip dip on peak stride, lift on passing — feet stay firmly planted on floor z=0.0!
                 bob = max(0.0, (1.0 - abs(math.sin(phase))) * 0.025)
                 leg_sw = math.sin(phase) * swing_amp
-                arm_sw = -math.sin(phase) * 0.56
-                self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.07, interp="LINEAR")
+                arm_sw = -math.sin(phase) * 0.58
+                self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.08, interp="LINEAR")
                 for k, val in (("l_leg", leg_sw), ("r_leg", -leg_sw)):
                     pv = self.pivots.get(k)
                     if pv:
@@ -1385,9 +1386,10 @@ def build_school_gymnasium():
             key_pose_loc_rot(al, f, rot=(-0.25, 0.0, 0.0), interp="BEZIER")
             key_pose_loc_rot(ar, f, rot=(-0.25, 0.0, 0.0), interp="BEZIER")
             if f + 6 <= f_e:
-                key_pose_loc_rot(fan, f + 6, loc=(base_l[0], base_l[1], base_l[2] + 0.34), rot=(-0.15, tilt, crot), interp="BEZIER")
-                key_pose_loc_rot(al, f + 6, rot=(-1.35, -0.30, 0.0), interp="BEZIER")
-                key_pose_loc_rot(ar, f + 6, rot=(-1.35,  0.30, 0.0), interp="BEZIER")
+                # 5cm (0.05m) hop every 20 frames + torso/arm laugh pump so it reads cleanly at 12 fps!
+                key_pose_loc_rot(fan, f + 6, loc=(base_l[0], base_l[1], base_l[2] + 0.05), rot=(-0.16, tilt, crot), interp="BEZIER")
+                key_pose_loc_rot(al, f + 6, rot=(-1.45, -0.32, 0.0), interp="BEZIER")
+                key_pose_loc_rot(ar, f + 6, rot=(-1.45,  0.32, 0.0), interp="BEZIER")
             if f + 12 <= f_e:
                 key_pose_loc_rot(fan, f + 12, loc=base_l, rot=(0.0, 0.0, crot), interp="BEZIER")
                 key_pose_loc_rot(al, f + 12, rot=(-0.25, 0.0, 0.0), interp="BEZIER")
@@ -1632,11 +1634,59 @@ def build_props_and_fx(hero, brother, gf):
     add_sphere("PAMicBallGrille", (0, 0, 0.21), 0.068, m_mic_grille, parent=pa_mic)
     add_cyl("PAMicCordStub", (0, 0, -0.14), 0.013, 0.10, m_mic_blk, parent=pa_mic)
 
-    # 3. Fix 4: MAX 3 PA SOUND RINGS centered directly on Brother's HEAD (x=4.35, z=1.58), scaled to stay 100% INSIDE frame!
+    # 3. Fix 4: 3 FLAT thin rings (thickness 0.02, yellow + pink, alpha 0.6) centered on Brother's HEAD
+    def make_flat_thin_ring(rname, rgba_alpha, r_inner=0.22, r_outer=0.24, z_thick=0.02):
+        mat = bpy.data.materials.new(rname + "_Mat")
+        mat.use_nodes = True
+        nt = mat.node_tree
+        nt.nodes.clear()
+        out = nt.nodes.new("ShaderNodeOutputMaterial")
+        bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
+        bsdf.inputs["Base Color"].default_value = (rgba_alpha[0], rgba_alpha[1], rgba_alpha[2], 1.0)
+        bsdf.inputs["Emission Color"].default_value = (rgba_alpha[0], rgba_alpha[1], rgba_alpha[2], 1.0)
+        bsdf.inputs["Emission Strength"].default_value = 2.2
+        bsdf.inputs["Roughness"].default_value = 0.20
+        bsdf.inputs["Alpha"].default_value = rgba_alpha[3]
+        if hasattr(mat, "blend_method"):
+            mat.blend_method = "BLEND"
+        nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
+
+        segs = 48
+        bm = bmesh.new()
+        in_top, in_bot, out_top, out_bot = [], [], [], []
+        hz = z_thick * 0.5
+        for si in range(segs):
+            ang = 2.0 * math.pi * si / segs
+            ca, sa = math.cos(ang), math.sin(ang)
+            in_top.append(bm.verts.new((r_inner * ca, -hz, r_inner * sa)))
+            in_bot.append(bm.verts.new((r_inner * ca,  hz, r_inner * sa)))
+            out_top.append(bm.verts.new((r_outer * ca, -hz, r_outer * sa)))
+            out_bot.append(bm.verts.new((r_outer * ca,  hz, r_outer * sa)))
+        for si in range(segs):
+            sn = (si + 1) % segs
+            bm.faces.new((in_top[si], out_top[si], out_top[sn], in_top[sn]))
+            bm.faces.new((in_bot[sn], out_bot[sn], out_bot[si], in_bot[si]))
+            bm.faces.new((out_top[si], out_bot[si], out_bot[sn], out_top[sn]))
+            bm.faces.new((in_bot[si], in_top[si], in_top[sn], in_bot[sn]))
+        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+        mesh = bpy.data.meshes.new(rname + "_Mesh")
+        bm.to_mesh(mesh)
+        bm.free()
+        ob = bpy.data.objects.new(rname, mesh)
+        bpy.context.scene.collection.objects.link(ob)
+        ob.data.materials.append(mat)
+        shade_smooth(ob)
+        return ob
+
     sound_rings = []
-    for ri in range(3):
-        rmat = m_ring_gold if (ri % 2 == 0) else m_ring_red
-        sr = add_torus(f"PASoundRing_{ri}", (4.35, 2.75, 1.56), 0.20, 0.022, rmat, rot=(math.pi / 2, 0, 0))
+    ring_colors = [
+        (1.00, 0.86, 0.14, 0.60),  # yellow alpha 0.6
+        (1.00, 0.34, 0.68, 0.60),  # pink alpha 0.6
+        (1.00, 0.86, 0.14, 0.60),  # yellow alpha 0.6
+    ]
+    for ri, rcol in enumerate(ring_colors):
+        sr = make_flat_thin_ring(f"PAFlatRing_{ri}", rcol, r_inner=0.23, r_outer=0.25, z_thick=0.02)
+        sr.location = (4.35, 2.86, 1.56)
         sound_rings.append(sr)
 
     # 4. Fix 2: GIANT RECTANGULAR JUICE BOX in Brother's LEFT hand (carton + orange label + bendy straw on top!)
@@ -1855,89 +1905,93 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     # 13 AUDIO-SYNCED KINETIC SHOTS (ALL 11 EP7 v3 FIXES ENFORCED!)
     # =========================================================================
 
-    # S01 (0.00 - 2.80s): "I challenged the school jock to a one-on-one basketball game..."
-    # Fix 1 & Fix 7: Hero angled 3/4 toward Jock & camera (rot_z=0.62) so his FACE is clearly visible at 1-2s!
-    hero.pose(sec(0.0), "hold_ball", head_yaw=-0.22, snap=False)
-    hero.walk_cycle(sec(0.0), sec(1.35), (0.25, 0.45, 0.0), (-0.42, 0.45, 0.0), rot_z=0.62, keep_arms=True)
-    hero.pose(sec(1.35), "hold_ball", head_yaw=-0.22, snap=False)
-    hero.add_idle_alive(sec(1.38), sec(2.78), (-0.42, 0.45, 0.0), 0.62, base_yaw=-0.22, period=26)
+    # S01 (0.00 - 2.80s / f1-f84): "I challenged the school jock to a one-on-one basketball game..."
+    # Fix 1 & Fix 7: Hero walks LEFT toward Jock (0.55 -> -0.55) with hips & feet facing left (rot_z=-1.57, zero moonwalk!),
+    # then at 2s (f61) turns head toward Jock with SMUG face! Jock (#23) is at (-1.55, 0.45) 100% inside wider frame!
+    hero.pose(sec(0.0), "hold_ball", head_yaw=0.0, snap=False)
+    hero.walk_cycle(1, 58, (0.55, 0.45, 0.0), (-0.55, 0.45, 0.0), rot_z=-1.57, keep_arms=True)
+    # At 2s (f61): head faces Jock directly (-1.57 body + head_yaw=0.0 = straight at Jock; slight camera-side turn -0.25 keeps smug face clearly visible!)
+    hero.place(61, (-0.55, 0.45, 0.0), rot_z=-1.22, interp="BEZIER")
+    hero.pose(61, "hold_ball", head_yaw=-0.35, snap=False)
+    hero.add_idle_alive(61, 84, (-0.55, 0.45, 0.0), -1.22, base_yaw=-0.35, period=24)
 
-    # S02 (2.80 - 4.50s): "...to impress my girlfriend on the bleachers,"
+    # S02 (2.80 - 4.50s / f85-f135): "...to impress my girlfriend on the bleachers,"
     set_gf_seated(gf, props["gf_seated_legs"], 1, True)
     gf.place(sec(0.0), (0.20, 3.88, -0.30), rot_z=0.06)
     gf.pose(sec(0.0), "seated_idle", head_yaw=0.10, snap=False)
-    gf.add_idle_alive(sec(2.80), sec(4.48), (0.20, 3.88, -0.30), 0.06, base_yaw=0.10, period=26)
+    gf.add_idle_alive(85, 134, (0.20, 3.88, -0.30), 0.06, base_yaw=0.10, period=26)
 
-    # S03 (4.50 - 5.80s): "and my brother offered to run the"
+    # S03 (4.50 - 5.80s / f136-f174): "and my brother offered to run the"
     brother.place(sec(0.0), (4.35, 3.12, 0.0), rot_z=0.0)
     brother.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
-    brother.place(sec(4.50), (4.35, 3.10, 0.0), rot_z=0.0)
-    brother.pose(sec(4.50), "idle", head_yaw=-0.10)
-    brother.add_idle_alive(sec(4.53), sec(5.78), (4.35, 3.10, 0.0), 0.0, base_yaw=-0.10, period=26)
+    brother.place(136, (4.35, 3.10, 0.0), rot_z=0.0)
+    brother.pose(136, "idle", head_yaw=-0.10)
+    brother.add_idle_alive(136, 174, (4.35, 3.10, 0.0), 0.0, base_yaw=-0.10, period=26)
 
-    # S04 (5.80 - 6.65s): "scoreboard." — Cut directly to the Jumbotron SCOREBOARD itself!
+    # S04 (5.80 - 6.65s / f175-f200): "scoreboard." — Direct cut to Jumbotron Scoreboard!
 
-    # S05 (6.65 - 8.20s): "Right as I jumped for a dunk,"
-    # Fix 1: Hero faces 3/4 toward hoop & camera (rot_z=0.45), looks UP AT THE HOOP (head pitch +0.46 rad)
-    # with an EXCITED open-mouth face ("roar"), arms spread wide so arm NEVER covers face, and lands facing camera (rot_z=0.22) at 8s!
-    hero.place(sec(6.65), (-0.85, 0.45, 0.0), rot_z=0.48, lean_x=0.0, interp="BEZIER")
-    hero.place(sec(7.25), (-1.92, 0.48, 1.32), rot_z=0.42, lean_x=-0.14, interp="BEZIER")
-    hero.place(sec(7.90), (-2.05, 0.50, 0.0),  rot_z=0.22, lean_x=0.0,  interp="CONSTANT")
-    hero.pose(sec(6.65), "dunk_jump", head_yaw=-0.25)
+    # S05 (6.65 - 8.20s / f201-f246): "Right as I jumped for a dunk,"
+    # Fix 2:
+    # - Ball parented to hero hand_R for frames 1-225!
+    # - Hero jumps TOWARD hoop (facing left/profile rot_z=-1.28), face looks UP AT HOOP at apex (frame 225)!
+    # - Frame 240 landing: Hero lands BESIDE Jock at (-1.55, -0.25, 0.0) facing camera/3/4 (rot_z=-0.25), face clearly visible!
+    # - Ball passes through hoop, bounces TWICE on court, then rests on floor!
+    hero.place(201, (-1.05, 0.35, 0.0),  rot_z=-1.32, lean_x=0.0,   interp="BEZIER")
+    hero.place(225, (-2.12, 0.45, 1.38), rot_z=-1.25, lean_x=0.14,  interp="BEZIER")
+    hero.place(240, (-1.55, -0.25, 0.0), rot_z=-0.22, lean_x=0.0,   interp="CONSTANT")
+    hero.pose(201, "dunk_jump", head_yaw=0.35)
     hp_hero = hero.pivots.get("head")
     if hp_hero:
-        key_pose_loc_rot(hp_hero, sec(6.65), rot=(0.38, 0.0, -0.25), interp="BEZIER")
-        key_pose_loc_rot(hp_hero, sec(7.25), rot=(0.48, 0.0, -0.22), interp="BEZIER")
-        key_pose_loc_rot(hp_hero, sec(7.90), rot=(0.0,  0.0, -0.15), interp="CONSTANT")
-    hero.pose(sec(7.90), "idle", head_yaw=-0.15, snap=False)
-    hero.add_idle_alive(sec(7.92), sec(8.18), (-2.05, 0.50, 0.0), 0.22, base_yaw=-0.15, period=20)
+        key_pose_loc_rot(hp_hero, 201, rot=(0.35, 0.0, 0.35), interp="BEZIER")
+        key_pose_loc_rot(hp_hero, 225, rot=(0.52, 0.0, 0.32), interp="BEZIER")
+        key_pose_loc_rot(hp_hero, 240, rot=(0.0,  0.0, 0.12), interp="CONSTANT")
+    hero.pose(240, "idle", head_yaw=0.12, snap=False)
+    hero.add_idle_alive(240, 246, (-1.55, -0.25, 0.0), -0.22, base_yaw=0.12, period=20)
 
-    # Swap from hand ball -> free physics-arc ball right at peak dunk (7.25s)
-    set_hierarchy_hidden(props["basketball"], sec(7.25) - 1, False)
-    set_hierarchy_hidden(props["basketball"], sec(7.25), True)
-    pop_visible(props["basketball_free"], sec(7.25), target_scale=(1, 1, 1))
-    # Trajectory: above rim -> through hoop/net -> bounce 1 -> apex 1 -> bounce 2 -> apex 2 -> settle on court floor!
+    # Ball parented to hero hand_R for frames 1..225, then free ball drops through hoop & bounces twice!
+    set_hierarchy_hidden(props["basketball"], 224, False)
+    set_hierarchy_hidden(props["basketball"], 225, True)
+    pop_visible(props["basketball_free"], 225, target_scale=(1, 1, 1))
     ball_path = [
-        (7.25, (-2.55, 0.50, 3.18), (0.0, 0.0, 0.0)),
-        (7.40, (-2.62, 0.50, 2.88), (0.8, 0.2, 0.0)),   # passing cleanly through orange rim!
-        (7.52, (-2.60, 0.49, 2.20), (1.6, 0.4, 0.0)),   # exiting white net!
-        (7.72, (-2.38, 0.44, 0.145),(2.8, 0.7, 0.0)),   # BOUNCE 1 on hardwood court!
-        (7.90, (-2.05, 0.36, 0.92), (3.8, 1.0, 0.0)),   # bounce 1 apex
-        (8.08, (-1.72, 0.28, 0.145),(4.8, 1.3, 0.0)),   # BOUNCE 2 on hardwood court!
-        (8.22, (-1.52, 0.22, 0.42), (5.5, 1.5, 0.0)),   # small settle hop
-        (8.38, (-1.35, 0.18, 0.145),(6.2, 1.7, 0.0)),   # rests on court floor for rest of entire episode!
+        (225, (-2.55, 0.50, 3.18), (0.0, 0.0, 0.0)),
+        (229, (-2.62, 0.50, 2.88), (0.8, 0.2, 0.0)),   # through orange rim
+        (233, (-2.60, 0.49, 2.20), (1.6, 0.4, 0.0)),   # through white net
+        (238, (-2.28, 0.35, 0.145),(2.8, 0.7, 0.0)),   # BOUNCE 1 on court
+        (242, (-1.92, 0.22, 0.88), (3.8, 1.0, 0.0)),   # bounce 1 apex
+        (246, (-1.58, 0.10, 0.145),(4.8, 1.3, 0.0)),   # BOUNCE 2 on court
+        (250, (-1.38, 0.04, 0.38), (5.5, 1.5, 0.0)),   # small settle hop
+        (254, (-1.22, 0.00, 0.145),(6.2, 1.7, 0.0)),   # rests permanently on floor
     ]
-    for bt, bloc, brot in ball_path:
-        key_pose_loc_rot(props["basketball_free"], sec(bt), loc=bloc, rot=brot, interp="BEZIER")
-    key_pose_loc_rot(props["basketball_free"], sec(8.42), loc=(-1.35, 0.18, 0.145), rot=(6.2, 1.7, 0.0), interp="CONSTANT")
+    for bf, bloc, brot in ball_path:
+        key_pose_loc_rot(props["basketball_free"], bf, loc=bloc, rot=brot, interp="BEZIER")
+    key_pose_loc_rot(props["basketball_free"], 255, loc=(-1.22, 0.00, 0.145), rot=(6.2, 1.7, 0.0), interp="CONSTANT")
 
-    # S06 (8.20 - 9.70s): "he hit the PA mic and yelled,"
-    # Fix 4: Black PA Mic in Brother's RIGHT hand at CHEST HEIGHT — his open-mouth yelling face stays 100% visible!
-    pop_visible(props["pa_mic"], sec(8.20), frame_off=sec(12.25), target_scale=(1, 1, 1))
-    brother.place(sec(8.20), (4.35, 3.05, 0.0), rot_z=0.06)
-    brother.pose(sec(8.20), "hold_mic", head_yaw=0.0)
-    brother.add_idle_alive(sec(8.24), sec(9.68), (4.35, 3.05, 0.0), 0.06, base_yaw=0.0, period=24)
+    # S06 & S07 (frames 247-360): Fix 3 & Fix 4 —
+    # - mic -> hand_R 271-360 (held at mouth height, yelling face visible, zero desk mic stand!)
+    # - 3 FLAT thin rings (thickness 0.02, yellow + pink, alpha 0.6) centered on brother HEAD, growing radius, fade out by frame 360!
+    pop_visible(props["pa_mic"], 247, frame_off=368, target_scale=(1, 1, 1))
+    brother.place(247, (4.35, 3.05, 0.0), rot_z=0.06)
+    brother.pose(247, "hold_mic", head_yaw=0.0)
+    brother.add_idle_alive(247, 291, (4.35, 3.05, 0.0), 0.06, base_yaw=0.0, period=24)
 
-    # S07 (9.70 - 12.25s): "'Look out, Mommy's little champ needs his nap!'"
-    # Fix 4: Mic stays at chest height, open-mouth yelling face 100% visible, 3 sound rings centered on Brother's HEAD & inside frame!
-    brother.place(sec(9.70), (4.35, 3.05, 0.0), rot_z=0.06)
-    brother.pose(sec(9.70), "hold_mic", head_yaw=0.0)
-    brother.add_idle_alive(sec(9.74), sec(12.22), (4.35, 3.05, 0.0), 0.06, base_yaw=0.0, period=24)
+    brother.place(292, (4.35, 3.05, 0.0), rot_z=0.06)
+    brother.pose(292, "hold_mic", head_yaw=0.0)
+    brother.add_idle_alive(292, 367, (4.35, 3.05, 0.0), 0.06, base_yaw=0.0, period=24)
 
     for ri, sr in enumerate(props["sound_rings"]):
-        f_on = sec(9.20) + ri * 7
-        f_peak = sec(11.35) + ri * 4
-        f_off = sec(12.25)
+        f_on = 300 + ri * 8
+        f_peak = 342 + ri * 4
+        f_off = 360
         set_hierarchy_hidden(sr, 1, True)
         set_hierarchy_hidden(sr, f_on - 1, True)
         set_hierarchy_hidden(sr, f_on, False)
         set_hierarchy_hidden(sr, f_off, True)
-        # Centered dead-on Brother's HEAD (x=4.35, z=1.56), compact expansion so 100% inside frame!
-        key_pose_loc_rot(sr, max(1, f_on - 1), loc=(4.35, 2.85, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
-        key_pose_loc_rot(sr, f_on,   loc=(4.35, 2.75, 1.56), scale=(0.85 + ri * 0.18, 0.85 + ri * 0.18, 0.85), interp="BEZIER")
-        key_pose_loc_rot(sr, f_peak, loc=(4.35, 2.55, 1.56), scale=(1.55 + ri * 0.25, 1.55 + ri * 0.25, 1.0), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off - 4, loc=(4.35, 2.48, 1.56), scale=(0.18, 0.18, 0.18), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off,  loc=(4.35, 2.45, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        # Centered on Brother's HEAD (x=4.35, z=1.56), growing radius & fading out cleanly by frame 360!
+        key_pose_loc_rot(sr, max(1, f_on - 1), loc=(4.35, 2.86, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        key_pose_loc_rot(sr, f_on,   loc=(4.35, 2.86, 1.56), scale=(0.85 + ri * 0.22, 1.0, 0.85 + ri * 0.22), interp="BEZIER")
+        key_pose_loc_rot(sr, f_peak, loc=(4.35, 2.86, 1.56), scale=(1.65 + ri * 0.30, 1.0, 1.65 + ri * 0.30), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off - 4, loc=(4.35, 2.86, 1.56), scale=(0.20, 1.0, 0.20), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off,  loc=(4.35, 2.86, 1.56), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
     # S08 (12.25 - 14.80s): "Then the jumbotron flashed 'BABY BALLER,'"
     set_hierarchy_hidden(world_objs["jumbo_normal"], sec(13.80) - 1, False)
@@ -2008,23 +2062,21 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     for bi, lb in enumerate(world_objs["laugh_bubbles"]):
         pop_visible(lb, sec(18.50) + bi * 2, frame_off=sec(20.75), target_scale=(1, 1, 1))
 
-    # S11 (20.75 - 22.25s): "My girlfriend covered her face..."
-    # Fix 5:
-    # - On word "MY" (20.90s, f628): BOTH hands go UP OVER HER EYES!
-    # - On word "FACE" (21.93s, f659): she turns away (rot_z -> 1.48) with hands STILL at her face!
-    set_gf_seated(gf, props["gf_seated_legs"], sec(20.75), False)
-    gf.place(sec(20.75), (0.20, 2.75, 0.0), rot_z=0.04, interp="CONSTANT")
-    gf.pose(sec(20.75), "idle", head_yaw=0.0, snap=True)
-    # Word "MY" = 20.90s -> hands go straight UP OVER HER EYES (20.88s -> 21.12s) and stay over her face!
-    gf.pose(sec(20.88), "idle", head_yaw=0.0, snap=False)
-    gf.pose(sec(21.12), "hands_face", head_yaw=0.0, snap=False)
-    # Word "FACE" = 21.93s -> turns away toward gym EXIT (21.90s -> 22.22s) with hands STILL covering face!
-    key_pose_loc_rot(gf.root, sec(21.90), loc=(0.20, 2.75, 0.0), rot=(0.0, 0.0, 0.04), interp="BEZIER")
-    key_pose_loc_rot(gf.root, sec(22.22), loc=(0.45, 2.75, 0.0), rot=(0.0, 0.0, 1.48), interp="CONSTANT")
+    # S11 & S12 (frames 624-705): Fix 5 —
+    # - Frames 631-660: rotate both hand bones up so hands physically touch her face/eyes on word "COVERED" (frame 631),
+    #   hold through frame 660, then turn (f660-668) and walk out (f668-705) with HANDS STILL AT FACE (keep_arms=True)!
+    set_gf_seated(gf, props["gf_seated_legs"], 624, False)
+    gf.place(624, (0.20, 2.75, 0.0), rot_z=0.04, interp="CONSTANT")
+    gf.pose(624, "idle", head_yaw=0.0, snap=True)
+    gf.pose(627, "idle", head_yaw=0.0, snap=False)
+    gf.pose(631, "hands_face", head_yaw=0.0, snap=False)
+    gf.pose(660, "hands_face", head_yaw=0.0, snap=False)
+    # Turn right toward gym EXIT (660 -> 668) with hands STILL covering face!
+    key_pose_loc_rot(gf.root, 660, loc=(0.20, 2.75, 0.0), rot=(0.0, 0.0, 0.04), interp="BEZIER")
+    key_pose_loc_rot(gf.root, 668, loc=(0.45, 2.75, 0.0), rot=(0.0, 0.0, 1.57), interp="CONSTANT")
 
-    # S12 (22.25 - 23.50s): "...and walked out of the gym."
-    # On word "GYM." she walks out through the open EXIT doorway!
-    gf.walk_cycle(sec(22.25), sec(23.48), (6.90, -0.30, 0.0), (9.45, -0.30, 0.0), rot_z=1.57, keep_arms=False)
+    # Walk out through open EXIT doorway (668-705) with keep_arms=True so hands stay covering her face!
+    gf.walk_cycle(668, 705, (6.90, -0.30, 0.0), (9.45, -0.30, 0.0), rot_z=1.57, keep_arms=True)
 
     # S13 (23.50 - 25.03s): "Comment what you'd do!"
     # Move Jock cleanly out to x=-2.45 so Hero is 100% alone on court with zero sliced Jock arm on left edge!
@@ -2059,16 +2111,16 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     # 13 CLEANLY FRAMED CAMERA SHOTS (ZERO SLICED ARMS, ZERO BLACK FRAMES!)
     # =========================================================================
     shots = [
-        # S01 (0.00-2.80s): Wider 1-on-1 court shot — Hero & Jock #23 100% inside frame from frame 1 (Fix 7!)
-        (0.00,  2.80,  (-0.75, -4.45, 1.24), (-0.75, -4.15, 1.24), (-0.75, 0.45, 1.08), (-0.75, 0.45, 1.08), 29, 31,  0.0, None, 0.0),
-        # S02 (2.80-4.50s): Medium shot of GF SEATED ON Bleacher Bench 0 (90-deg hips/knees clearly visible! Fix 9!)
+        # S01 (0.00-2.80s): Wider court framing (-0.65, -5.35, 1.26) so Hero AND Jock #23 are 100% inside frame!
+        (0.00,  2.80,  (-0.65, -5.35, 1.26), (-0.65, -4.95, 1.26), (-0.65, 0.45, 1.06), (-0.65, 0.45, 1.06), 27, 29,  0.0, None, 0.0),
+        # S02 (2.80-4.50s): Medium shot of GF SEATED ON Bleacher Bench 0 (90-deg hips/knees clearly visible)
         (2.80,  4.50,  (0.20, 0.55, 1.26),   (0.20, 0.78, 1.26),   (0.20, 3.75, 0.92),  (0.20, 3.75, 0.92),  35, 37,  4.5, None, 0.0),
         # S03 (4.50-5.80s): Donkey-Cap Brother behind "SCOREKEEPER" table, arms idle (-5 deg tilt)
         (4.50,  5.80,  (4.35, -0.35, 1.28),  (4.35, -0.10, 1.28),  (4.35, 2.85, 1.08),  (4.35, 2.85, 1.08),  35, 37, -5.0, None, 0.0),
-        # S04 (5.80-6.65s): Fix 6 — Cut directly to the JUMBOTRON SCOREBOARD on word "SCOREBOARD."!
+        # S04 (5.80-6.65s): Direct cut to JUMBOTRON SCOREBOARD on word "SCOREBOARD."
         (5.80,  6.65,  (0.40, 0.35, 3.75),   (0.40, 0.75, 3.75),   (0.40, 4.75, 4.35),  (0.40, 4.75, 4.35),  36, 40,  0.0, None, 0.0),
-        # S05 (6.65-8.20s): Wider dunk shot — tracks Hero dunk + basketball dropping through net & bouncing twice on court (Fix 5!)
-        (6.65,  8.20,  (-1.65, -4.65, 1.25), (-1.65, -4.65, 1.25), (-1.85, 0.48, 1.85), (-1.85, 0.48, 1.25), 27, 27,  0.0, None, 0.0),
+        # S05 (6.65-8.20s): Low angle from baseline under hoop (-3.35, -2.55, 0.85) so hoop + hero + ball all inside frame at apex, then tilts down to follow bounce & landing beside Jock!
+        (6.65,  8.20,  (-3.35, -2.55, 0.85), (-3.35, -2.55, 0.85), (-2.05, 0.35, 2.25), (-1.75, 0.15, 1.15), 25, 25,  0.0, None, 0.0),
         # S06 (8.20-9.70s): Medium close-up on Brother yelling with BLACK PA MIC at chest height (face 100% visible! Fix 4!)
         (8.20,  9.70,  (4.35, 0.05, 1.34),   (4.35, 0.28, 1.34),   (4.35, 3.05, 1.28),  (4.35, 3.05, 1.30),  37, 40, -5.5, None, 0.0),
         # S07 (9.70-12.25s): Brother yelling "nap!" — mic at chest height, head-centered rings 100% inside frame! (Fix 4!)
