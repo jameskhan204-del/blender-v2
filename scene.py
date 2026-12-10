@@ -132,7 +132,6 @@ def render_sign_png(filename, lines, bg=(255, 252, 235), border=(30, 30, 35), co
     d = ImageDraw.Draw(img)
     W, H = size
     if glossy_grad:
-        # Premium metallic sheen gradient across background
         for y in range(H):
             t = y / max(1, H - 1)
             boost = int(34 * math.sin(t * math.pi))
@@ -323,18 +322,38 @@ def ensure_closed_hands(rig):
             bm.free()
 
 
-def style_brother_mint_no_cap(brother):
-    """Fix A: Remove the Donkey Cap from Brother's head and add sleek mint accents to his black outfit!"""
+def attach_sunglasses_to_actor(actor):
+    """Fix 1: Attach sleek dark sunglasses onto the Red-Haired Brother's face so he looks unmistakably iconic on the table!"""
+    bpy.context.view_layer.update()
+    hp = actor.pivots.get("head") or actor.root
+    m_frame = make_mat("BrotherShadeFrame", (0.03, 0.03, 0.04), rough=0.14, metallic=0.45)
+    m_lens = make_mat("BrotherShadeLens", (0.04, 0.06, 0.12), rough=0.04, metallic=0.90)
+
+    # Visually verified eye height for hero_red (height=1.85): eyes at z=1.36, face front at y=-0.18
+    shades_root = bpy.data.objects.new(f"{actor.name}_Sunglasses", None)
+    bpy.context.scene.collection.objects.link(shades_root)
+    shades_root.parent = hp
+    shades_root.location = hp.matrix_world.inverted() @ Vector((0.0, -0.20, 1.36))
+
+    add_box("ShadeBridge", (0.0, 0.0, 0.015), (0.36, 0.03, 0.032), m_frame, parent=shades_root)
+    add_box("ShadeLensL", (-0.095, -0.008, 0.0), (0.14, 0.035, 0.088), m_lens, parent=shades_root)
+    add_box("ShadeLensR", (0.095, -0.008, 0.0), (0.14, 0.035, 0.088), m_lens, parent=shades_root)
+    add_box("ShadeArmL", (-0.18, 0.12, 0.01), (0.025, 0.24, 0.028), m_frame, parent=shades_root)
+    add_box("ShadeArmR", (0.18, 0.12, 0.01), (0.025, 0.24, 0.028), m_frame, parent=shades_root)
+
+
+def clean_narrator_no_cap(narrator):
+    """Remove Donkey Cap from the narrator (boyfriend) model and give him clean dark hair (NO teal tie/mint headband!)."""
     bpy.context.view_layer.update()
     face_objs = set()
-    for fv in brother.face_map.values():
+    for fv in narrator.face_map.values():
         if isinstance(fv, (list, tuple)):
             face_objs.update(fv)
         elif fv is not None:
             face_objs.add(fv)
 
     cap_keywords = ("cap", "hat", "brim", "visor", "donkey", "bill", "badge", "logo")
-    for obj in walk_descendants(brother.root):
+    for obj in walk_descendants(narrator.root):
         if obj.type != "MESH" or obj in face_objs:
             continue
         nm = obj.name.lower()
@@ -348,27 +367,14 @@ def style_brother_mint_no_cap(brother):
             obj.hide_viewport = True
             obj.hide_render = True
 
-    # Add crisp mint-green hair tuft + mint hoodie stripe & cuff accents to Brother's black outfit!
-    m_hair = make_mat("BrotherDarkHair", (0.08, 0.08, 0.10), rough=0.45)
-    m_mint = make_mat("BrotherMintAccent", (0.20, 0.92, 0.68), rough=0.25, emit=0.25)
-
-    hp = brother.pivots.get("head")
+    m_hair = make_mat("NarratorDarkHair", (0.10, 0.08, 0.07), rough=0.45)
+    hp = narrator.pivots.get("head")
     if hp is not None:
-        # Clean blocky dark hair cap sitting neatly on top of Brother's head (no Donkey Cap!)
         h_mn, h_mx = world_bbox(hp)
         if h_mn.x < 1e8:
             hair_w = Vector(((h_mn.x + h_mx.x) * 0.5, (h_mn.y + h_mx.y) * 0.5 + 0.01, h_mx.z - 0.04))
             loc_h = hp.matrix_world.inverted() @ hair_w
-            add_box("BrotherCleanHair", loc_h, (0.44, 0.44, 0.12), m_hair, parent=hp)
-            add_box("BrotherMintHeadband", (loc_h.x, loc_h.y, loc_h.z - 0.055), (0.45, 0.45, 0.035), m_mint, parent=hp)
-
-    # Mint V-accent / hoodie trim on Brother's black torso
-    add_box("BrotherMintZipper", (0.0, -0.17, 1.00), (0.04, 0.02, 0.48), m_mint, parent=brother.root)
-    add_box("BrotherMintHem", (0.0, 0.0, 0.74), (0.58, 0.34, 0.045), m_mint, parent=brother.root)
-    for ak in ("l_arm", "r_arm"):
-        pv = brother.pivots.get(ak)
-        if pv is not None:
-            add_box(f"BrotherMintStripe_{ak}", (0.0, -0.11, -0.26), (0.21, 0.025, 0.05), m_mint, parent=pv)
+            add_box("NarratorCleanHair", loc_h, (0.44, 0.44, 0.13), m_hair, parent=hp)
 
 
 class ActorRig:
@@ -581,13 +587,14 @@ class ActorRig:
 
         presets = {
             "idle":         {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "hold_shake":   {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.18, 0.0, 0.0),    "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "drop_shake":   {"l_arm": (-0.68, -0.26, 0.0),  "r_arm": (-0.98, 0.34, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "hold_shake":   {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.22, -0.10, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 3: GF turning away in panic/disgust as she drops milkshake (standing upright, turning toward EXIT!)
+            "turn_drop":    {"l_arm": (-0.95, -0.35, 0.0),  "r_arm": (-0.85, 0.42, 0.0),   "l_leg": (0.28, 0, 0), "r_leg": (-0.28, 0, 0)},
             "beg":          {"l_arm": (-1.15, 0.28, 0.0),   "r_arm": (-1.15, -0.28, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "hold_mega":    {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.22, 0.04, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "yell_mega":    {"l_arm": (-0.45, -0.28, 0.0),  "r_arm": (-1.62, -0.14, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Brother holds Giant White Diaper (left hand) & Sparkly Pink Pacifier (right hand) clearly up & forward!
-            "show_baby":    {"l_arm": (-1.38, -0.28, 0.0),  "r_arm": (-1.38, 0.28, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 2: Red-Haired Brother on table holding Giant White Diaper (LEFT hand) & Pink Pacifier (RIGHT hand)!
+            "show_baby":    {"l_arm": (-1.38, -0.26, 0.0),  "r_arm": (-1.38, 0.26, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "shock":        {"l_arm": (-1.10, -0.45, 0.0),  "r_arm": (-1.10, 0.45, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
             "shrug":        {"l_arm": (-0.48, -0.44, 0.0),  "r_arm": (-0.48, 0.44, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
         }
@@ -602,24 +609,26 @@ class ActorRig:
             key_pose_loc_rot(hp, frame, rot=(0.0, 0.0, head_yaw), interp="CONSTANT" if snap else "BEZIER")
 
     def sprint(self, f0, f1, p0, p1, rot_z):
-        """Fix C: Dynamic RUN/SPRINT cycle (high stride, forward lean, pumping arms) for GF fleeing out EXIT doors!"""
-        steps = max(5, (f1 - f0) // 3)
-        for i in range(steps + 1):
-            t = i / steps
-            f = int(round(f0 + t * (f1 - f0)))
+        """Fix 3: Fast high-speed SPRINT/RUN cycle (wide 1.15 rad leg stride, pumping arms, forward lean) all the way through EXIT!"""
+        total = max(1, f1 - f0)
+        for f in range(f0, f1 + 1, 2):
+            t = (f - f0) / total
             x = p0[0] + (p1[0] - p0[0]) * t
             y = p0[1] + (p1[1] - p0[1]) * t
-            bob = (abs(math.sin(i * math.pi * 0.5)) * 0.075) if (0 < i < steps) else 0.0
-            self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.26, interp="LINEAR")
-            sw = 1.05 * (1 if i % 2 == 0 else -1) if i < steps else 0.0
-            for k, sign in (("l_leg", 1), ("r_leg", -1), ("l_arm", -1.10), ("r_arm", 1.10)):
+            # Fast sinusoidal sprint cycle (~3.5 full strides per second -> energetic running stride on EVERY frame!)
+            phase = (f - f0) * 0.52
+            bob = abs(math.sin(phase)) * 0.11
+            leg_sw = math.sin(phase) * 1.15
+            arm_sw = -math.sin(phase) * 1.20
+            self.place(f, (x, y, bob), rot_z=rot_z, lean_x=0.30, interp="LINEAR")
+            for k, val in (("l_leg", leg_sw), ("r_leg", -leg_sw), ("l_arm", arm_sw), ("r_arm", -arm_sw)):
                 pv = self.pivots.get(k)
                 if pv:
-                    key_pose_loc_rot(pv, f, rot=(sw * sign, 0.0, 0.0), interp="BEZIER")
+                    key_pose_loc_rot(pv, f, rot=(val, 0.0, 0.0), interp="LINEAR")
 
 
 def build_stylish_mall_shopper(name, loc, rot_z, shirt_rgb, pants_rgb, hair_rgb, hat_rgb=None, shades=True, laugh_txt="HA HA!", skin_rgb=(0.95, 0.76, 0.58)):
-    """Fix D: Stylish mall-goer with colored shirt, sunglasses/hat, glowing smartphone recording, and laugh VFX bubble!"""
+    """Approved stylish mall-goer with colored shirt, sunglasses/hat, glowing smartphone recording, and laugh VFX bubble!"""
     root = bpy.data.objects.new(name, None)
     bpy.context.scene.collection.objects.link(root)
     root.location = loc
@@ -637,7 +646,6 @@ def build_stylish_mall_shopper(name, loc, rot_z, shirt_rgb, pants_rgb, hair_rgb,
     m_screen = make_mat(f"{name}_Screen", (0.30, 0.88, 1.0), rough=0.08, emit=2.6)
     m_mouth = make_mat(f"{name}_Laugh", (0.98, 0.98, 0.99), rough=0.30)
 
-    # Sneakers, pants, trendy striped shirt, head
     add_box(f"{name}_ShoeL", (-0.13, -0.02, 0.06), (0.23, 0.28, 0.12), m_shoe, parent=root)
     add_box(f"{name}_ShoeR", (0.13, -0.02, 0.06), (0.23, 0.28, 0.12), m_shoe, parent=root)
     add_box(f"{name}_LegL", (-0.13, 0, 0.41), (0.22, 0.24, 0.58), m_pants, parent=root)
@@ -647,13 +655,11 @@ def build_stylish_mall_shopper(name, loc, rot_z, shirt_rgb, pants_rgb, hair_rgb,
     add_box(f"{name}_Head", (0, 0, 1.46), (0.38, 0.36, 0.38), m_skin, parent=root)
     add_box(f"{name}_HairTop", (0, 0.02, 1.67), (0.42, 0.40, 0.12), m_hair, parent=root)
 
-    # Optional stylish baseball cap / beanie
     if hat_rgb is not None:
         m_hat = make_mat(f"{name}_Hat", hat_rgb, rough=0.40)
         add_box(f"{name}_HatCrown", (0, 0.0, 1.72), (0.43, 0.42, 0.14), m_hat, parent=root)
         add_box(f"{name}_HatBrim", (0, -0.24, 1.66), (0.40, 0.18, 0.035), m_hat, parent=root)
 
-    # Cool sunglasses or expressive eyes + wide laughing mouth!
     if shades:
         add_box(f"{name}_ShadeBridge", (0, -0.19, 1.51), (0.36, 0.03, 0.03), m_black, parent=root)
         add_box(f"{name}_ShadeL", (-0.09, -0.195, 1.49), (0.13, 0.035, 0.08), m_lens, parent=root)
@@ -664,16 +670,13 @@ def build_stylish_mall_shopper(name, loc, rot_z, shirt_rgb, pants_rgb, hair_rgb,
     add_box(f"{name}_MouthBg", (0, -0.185, 1.38), (0.17, 0.02, 0.08), m_black, parent=root)
     add_box(f"{name}_Teeth", (0, -0.192, 1.40), (0.14, 0.01, 0.03), m_mouth, parent=root)
 
-    # Left arm straight down (Rule 1), Right arm holding up glowing smartphone recording video (screen facing camera!)
     add_box(f"{name}_ArmL", (-0.36, 0, 0.98), (0.19, 0.22, 0.54), m_shirt, parent=root)
     add_box(f"{name}_ArmR", (0.36, -0.24, 1.18), (0.19, 0.50, 0.20), m_shirt, rot=(0.28, 0, 0), parent=root)
     add_box(f"{name}_PhoneBody", (0.36, -0.50, 1.28), (0.13, 0.035, 0.22), m_phone, parent=root)
     add_box(f"{name}_PhoneGlow", (0.36, -0.52, 1.28), (0.10, 0.015, 0.18), m_screen, parent=root)
-    # Red REC dot on phone screen
     m_rec = make_mat(f"{name}_RecDot", (1.0, 0.10, 0.12), rough=0.1, emit=3.5)
     add_sphere(f"{name}_Rec", (0.39, -0.53, 1.34), 0.016, m_rec, parent=root)
 
-    # Subtle Laugh VFX Bubble above head (shown during peak mall-laugh beat S08!)
     b_png = render_sign_png(
         f"laugh_{name}.png",
         [(laugh_txt, 150)],
@@ -687,7 +690,7 @@ def build_stylish_mall_shopper(name, loc, rot_z, shirt_rgb, pants_rgb, hair_rgb,
 
 
 def build_fancy_shopping_mall():
-    """Fix E: Premium Open-Airy Shopping Mall Atrium with wider pillars, glossy metallic signs, and warm spotlights!"""
+    """Approved Premium Shopping Mall Atrium & Food Court (untouched!)."""
     m_floor = make_marble_floor_mat("MallMarbleFloor")
     m_wall = make_mat("MallCreamWall", (0.95, 0.93, 0.89), rough=0.42, use_ao=True)
     m_column = make_mat("MallPillar", (0.98, 0.97, 0.95), rough=0.30, use_ao=True)
@@ -708,10 +711,7 @@ def build_fancy_shopping_mall():
     m_shop_win = make_mat("ShopWindowGlow", (1.0, 0.96, 0.88), rough=0.10, emit=0.60)
     m_exterior_day = make_mat("MallOutsideDay", (0.72, 0.90, 1.0), rough=0.2, emit=1.35)
 
-    # 1. Polished Marble Checkerboard Mall Floor (26m x 18m)
     add_box("MallFloor", (1.5, 0.5, -0.05), (26.0, 18.0, 0.10), m_floor)
-
-    # 2. Enclosed 2-Story Mall Back Wall (y = 5.9), Left Wall, Right Exit Wall (x = 9.2), & High Atrium Skylight Ceiling
     add_box("MallBackWall", (1.5, 6.05, 3.25), (24.0, 0.28, 6.50), m_wall)
     add_box("MallLeftWall", (-7.65, 0.5, 3.25), (0.28, 18.0, 6.50), m_wall)
     add_box("MallRightWall", (9.35, 0.5, 3.25), (0.28, 18.0, 6.50), m_wall)
@@ -720,7 +720,6 @@ def build_fancy_shopping_mall():
         add_box(f"SkylightFrame_{sx}", (sx, 1.2, 6.42), (3.8, 3.8, 0.08), m_steel)
         add_box(f"SkylightPanel_{sx}", (sx, 1.2, 6.40), (3.5, 3.5, 0.04), m_skylight)
 
-    # 3. 2nd-Floor Balcony Deck + WIDENED Pillar Spacing (-6.4, -2.6, 2.6, 6.4) so atrium feels grand & open!
     add_box("BalconySlab", (1.5, 4.95, 3.15), (18.5, 2.1, 0.26), m_balcony)
     add_box("BalconyGoldStrip", (1.5, 3.88, 3.15), (18.5, 0.08, 0.16), m_gold)
     add_box("BalconyGlass", (1.5, 3.95, 3.75), (18.2, 0.05, 0.95), m_glass)
@@ -729,7 +728,6 @@ def build_fancy_shopping_mall():
         add_cyl(f"AtriumPillar_{px}", (px, 4.05, 3.20), 0.24, 6.40, m_column)
         add_cyl(f"PillarBase_{px}", (px, 4.05, 0.14), 0.32, 0.28, m_gold)
 
-    # 4. Glossy Metallic Mall Signage ("GRAND MALL FOOD COURT" centered cleanly without top cropping!)
     mall_png = render_sign_png(
         "mall_grand_banner.png",
         [("GRAND MALL", 122), ("FOOD COURT", 96)],
@@ -740,7 +738,6 @@ def build_fancy_shopping_mall():
     )
     add_sign_panel("GrandMallBanner", (0.0, 3.82, 4.55), 3.10, 1.12, mall_png, backing_mat=m_gold, glossy=True)
 
-    # Ground-Floor Storefronts (Glossy Metallic Signs)
     add_box("ShopLeftWall", (-4.4, 5.75, 1.55), (3.4, 0.35, 3.10), m_shop_pink)
     add_box("ShopLeftWin", (-4.4, 5.55, 1.25), (2.6, 0.06, 1.80), m_shop_win)
     shake_png = render_sign_png("mall_sweet_shakes.png", [("SWEET SHAKES", 104)], bg=(220, 26, 112), border=(255, 226, 72), colors=[(255, 255, 255)], glossy_grad=True)
@@ -756,7 +753,6 @@ def build_fancy_shopping_mall():
     toy_png = render_sign_png("mall_toy_world.png", [("TOY WORLD", 118)], bg=(235, 138, 18), border=(255, 248, 220), colors=[(255, 255, 255)], glossy_grad=True)
     add_sign_panel("ToyWorldSign", (4.4, 5.48, 2.55), 2.65, 0.68, toy_png, backing_mat=m_gold, glossy=True)
 
-    # 5. Potted Mall Palm Trees set wider out along the atrium
     for pi, (px, py) in enumerate([(-3.65, 2.85), (4.05, 2.85)]):
         add_box(f"PalmPot_{pi}", (px, py, 0.35), (0.74, 0.74, 0.70), m_planter)
         add_cyl(f"PalmTrunk_{pi}", (px, py, 1.45), 0.09, 1.65, m_trunk)
@@ -764,7 +760,6 @@ def build_fancy_shopping_mall():
             ang = li * (2 * math.pi / 5)
             add_sphere(f"PalmFrond_{pi}_{li}", (px + math.cos(ang) * 0.38, py + math.sin(ang) * 0.38, 2.28), 0.34, m_leaf, scale=(1.35, 0.75, 0.45))
 
-    # 6. Center Food Court Table (x = 0.0, y = 0.25, tabletop z = 0.88)
     def build_food_court_table(tname, tx, ty, chair_mat):
         troot = bpy.data.objects.new(tname, None)
         bpy.context.scene.collection.objects.link(troot)
@@ -782,7 +777,6 @@ def build_fancy_shopping_mall():
     build_food_court_table("SideFoodTableL", -4.15, -0.25, m_chair_teal)
     build_food_court_table("SideFoodTableR", 4.65, 1.55, m_chair_teal)
 
-    # 7. Framed Mall Double Glass EXIT Doors on Right Wall (x = 9.15, y = -0.25)
     add_box("ExitFrameL", (9.15, -1.25, 1.45), (0.20, 0.16, 2.90), m_steel)
     add_box("ExitFrameR", (9.15, 0.75, 1.45), (0.20, 0.16, 2.90), m_steel)
     add_box("ExitHeader", (9.15, -0.25, 2.90), (0.20, 2.18, 0.18), m_steel)
@@ -802,7 +796,6 @@ def build_fancy_shopping_mall():
     exit_png = render_sign_png("mall_exit_sign.png", [("EXIT", 195)], bg=(16, 138, 46), border=(245, 250, 245), colors=[(255, 255, 255)], size=(512, 256), glossy_grad=True)
     add_sign_panel("MallExitSign", (9.02, -0.25, 3.22), 0.96, 0.44, exit_png, rot=(0, 0, -math.pi / 2), backing_mat=m_steel, glossy=True)
 
-    # 8. Fix D: Stylish Mall-Goers wearing colored shirts, sunglasses, hats, holding recording phones + laugh VFX bubbles!
     s1, b1 = build_stylish_mall_shopper("Shopper1", (2.65, -0.35, 0.0), -0.30, (0.14, 0.56, 0.94), (0.12, 0.16, 0.26), (0.16, 0.10, 0.06), hat_rgb=(0.92, 0.16, 0.20), shades=True, laugh_txt="HA HA!")
     s2, b2 = build_stylish_mall_shopper("Shopper2", (3.65, -0.15, 0.0), -0.08, (0.94, 0.22, 0.54), (0.18, 0.22, 0.34), (0.94, 0.78, 0.28), hat_rgb=None, shades=True, laugh_txt="LOL!!")
     s3, b3 = build_stylish_mall_shopper("Shopper3", (4.60, -0.38, 0.0),  0.22, (0.14, 0.74, 0.44), (0.14, 0.14, 0.18), (0.06, 0.06, 0.08), hat_rgb=(0.98, 0.76, 0.14), shades=True, laugh_txt="NO WAY!")
@@ -810,109 +803,102 @@ def build_fancy_shopping_mall():
     return {"center_table": center_table, "door_l": door_l, "door_r": door_r, "crowd": [s1, s2, s3], "laugh_bubbles": [b1, b2, b3]}
 
 
-def build_props_and_fx(hero, brother, gf):
+def build_props_and_fx(narrator, table_brother, gf):
     m_mega_red = make_mat("MegaRed", (0.90, 0.08, 0.14), rough=0.22)
     m_mega_white = make_mat("MegaWhite", (0.98, 0.98, 0.99), rough=0.25)
     m_mega_dark = make_mat("MegaHandle", (0.10, 0.11, 0.14), rough=0.35)
     m_ring_gold = make_mat("SoundRingGold", (1.0, 0.80, 0.12), rough=0.15, emit=2.6)
     m_ring_red = make_mat("SoundRingRed", (1.0, 0.16, 0.24), rough=0.15, emit=2.6)
-    m_diaper_white = make_mat("DiaperWhite", (0.99, 0.99, 1.0), rough=0.52)
-    m_diaper_band = make_mat("DiaperBlueBand", (0.20, 0.66, 1.0), rough=0.40)
-    m_diaper_tab = make_mat("DiaperTabCyan", (0.12, 0.48, 0.92), rough=0.35)
+    m_diaper_white = make_mat("DiaperWhite", (0.99, 0.99, 1.0), rough=0.48)
+    m_diaper_band = make_mat("DiaperBlueBand", (0.18, 0.64, 1.0), rough=0.38)
+    m_diaper_tab = make_mat("DiaperTabCyan", (0.10, 0.46, 0.92), rough=0.32)
     m_pin_gold = make_mat("SafetyPinGold", (1.0, 0.82, 0.14), rough=0.14, metallic=0.92)
     m_paci_pink = make_mat("PacifierPink", (1.0, 0.20, 0.62), rough=0.18, emit=0.38)
     m_paci_spark = make_mat("PacifierSparkle", (1.0, 0.94, 0.35), rough=0.08, emit=3.6)
     m_paci_nip = make_mat("PacifierNipple", (1.0, 0.78, 0.28), rough=0.22)
-    m_shake_pink = make_mat("MilkshakePink", (1.0, 0.46, 0.68), rough=0.20)
-    m_shake_whip = make_mat("MilkshakeWhip", (0.99, 0.98, 0.96), rough=0.42)
-    m_straw_red = make_mat("StrawRed", (0.92, 0.10, 0.16), rough=0.25)
+    m_shake_pink = make_mat("MilkshakePink", (1.0, 0.42, 0.66), rough=0.18, emit=0.12)
+    m_shake_whip = make_mat("MilkshakeWhip", (0.99, 0.98, 0.96), rough=0.40)
+    m_straw_red = make_mat("StrawRed", (0.94, 0.08, 0.14), rough=0.22)
     m_sweat = make_mat("SweatDropBlue", (0.16, 0.72, 1.0), rough=0.08, emit=0.60)
 
-    # 1. GIANT MEGAPHONE — ONE instance only! Parented to Brother's RIGHT hand socket (Rule 6 & 7)
+    # 1. GIANT MEGAPHONE — Parented to RED-HAIRED BROTHER's RIGHT hand socket (S03-S04)
     megaphone = bpy.data.objects.new("GiantMegaphoneRoot", None)
     bpy.context.scene.collection.objects.link(megaphone)
-    megaphone.parent = brother.hand_sockets["r_arm"]
+    megaphone.parent = table_brother.hand_sockets["r_arm"]
     megaphone.location = (0.0, -0.06, 0.04)
     add_box("MegaGrip", (0, 0, -0.02), (0.06, 0.07, 0.18), m_mega_dark, parent=megaphone)
     add_cyl("MegaBack", (0, 0.05, 0.10), 0.09, 0.18, m_mega_red, rot=(math.pi / 2, 0, 0), parent=megaphone)
     add_cone("MegaHorn", (0, -0.18, 0.10), 0.22, 0.09, 0.38, m_mega_white, rot=(-math.pi / 2, 0, 0), parent=megaphone)
     add_torus("MegaRim", (0, -0.37, 0.10), 0.22, 0.024, m_mega_red, rot=(math.pi / 2, 0, 0), parent=megaphone)
 
-    # 2. MAX 3 SOUND RINGS centered on Megaphone horn tip (Rule 9: fade within 8 frames!)
+    # 2. MAX 3 SOUND RINGS centered on Red-Haired Brother's shout in S05 (fade cleanly within 8 frames!)
     sound_rings = []
     for ri in range(3):
         rmat = m_ring_gold if (ri % 2 == 0) else m_ring_red
-        sr = add_torus(f"MegaSoundRing_{ri}", (0, -0.45, 0.10), 0.22, 0.028, rmat, rot=(math.pi / 2, 0, 0), parent=megaphone)
+        sr = add_torus(f"MegaSoundRing_{ri}", (0.0, 0.05, 2.35), 0.26, 0.030, rmat, rot=(math.pi / 2, 0, 0))
         sound_rings.append(sr)
 
-    # 3. Fix B: Sculpted GIANT WHITE DIAPER (unmistakable rounded diaper with blue waist tabs & big gold safety pins!)
-    #    Parented to Brother's LEFT hand socket, facing camera cleanly!
+    # 3. Fix 2: LARGE WHITE DIAPER (boxy diaper shape, blue waistband & tabs, gold safety pins) in RED-HAIRED BROTHER's LEFT HAND (S05-S06)!
     diaper = bpy.data.objects.new("GiantDiaperRoot", None)
     bpy.context.scene.collection.objects.link(diaper)
-    diaper.parent = brother.hand_sockets["l_arm"]
+    diaper.parent = table_brother.hand_sockets["l_arm"]
     diaper.location = (-0.04, -0.08, 0.08)
     diaper.rotation_euler = (-1.15, 0.0, 0.12)
-    # Soft puffed white diaper waist + curved bottom pouch
-    add_sphere("DiaperUpper", (0, 0, 0.06), 0.22, m_diaper_white, scale=(1.25, 0.45, 0.65), parent=diaper)
-    add_sphere("DiaperPouch", (0, 0, -0.10), 0.16, m_diaper_white, scale=(0.82, 0.50, 0.85), parent=diaper)
-    # Bright blue printed waistband + side fastening tabs
-    add_box("DiaperBand", (0, -0.06, 0.14), (0.50, 0.08, 0.085), m_diaper_band, parent=diaper)
-    add_box("DiaperTabL", (-0.23, -0.095, 0.14), (0.11, 0.03, 0.065), m_diaper_tab, parent=diaper)
-    add_box("DiaperTabR", (0.23, -0.095, 0.14), (0.11, 0.03, 0.065), m_diaper_tab, parent=diaper)
-    # Two big shiny gold safety pins on left & right hips
-    add_torus("DiaperPinLoopL", (-0.17, -0.105, 0.04), 0.042, 0.011, m_pin_gold, rot=(math.pi / 2, 0, 0.25), parent=diaper)
-    add_torus("DiaperPinLoopR", (0.17, -0.105, 0.04), 0.042, 0.011, m_pin_gold, rot=(math.pi / 2, 0, -0.25), parent=diaper)
-    add_cyl("DiaperPinHeadL", (-0.12, -0.112, 0.06), 0.022, 0.03, m_diaper_band, rot=(math.pi / 2, 0, 0), parent=diaper)
-    add_cyl("DiaperPinHeadR", (0.12, -0.112, 0.06), 0.022, 0.03, m_diaper_band, rot=(math.pi / 2, 0, 0), parent=diaper)
+    add_box("DiaperWaistBox", (0, 0, 0.10), (0.52, 0.18, 0.14), m_diaper_white, parent=diaper)
+    add_box("DiaperBodyBox", (0, 0, -0.04), (0.44, 0.17, 0.18), m_diaper_white, parent=diaper)
+    add_box("DiaperBottomBox", (0, 0, -0.16), (0.24, 0.16, 0.12), m_diaper_white, parent=diaper)
+    add_box("DiaperBand", (0, -0.095, 0.13), (0.52, 0.025, 0.075), m_diaper_band, parent=diaper)
+    add_box("DiaperTabL", (-0.24, -0.11, 0.13), (0.11, 0.03, 0.065), m_diaper_tab, parent=diaper)
+    add_box("DiaperTabR", (0.24, -0.11, 0.13), (0.11, 0.03, 0.065), m_diaper_tab, parent=diaper)
+    add_torus("DiaperPinL", (-0.17, -0.115, 0.02), 0.045, 0.012, m_pin_gold, rot=(math.pi / 2, 0, 0.25), parent=diaper)
+    add_torus("DiaperPinR", (0.17, -0.115, 0.02), 0.045, 0.012, m_pin_gold, rot=(math.pi / 2, 0, -0.25), parent=diaper)
 
-    # 4. Fix B: Sculpted SPARKLY PINK PACIFIER (butterfly shield + big pull-ring + golden silicone nipple + sparkle gems!)
-    #    Parented to Brother's RIGHT hand socket, angled 3/4 so nipple, shield, & ring ALL read clearly!
+    # 4. Fix 2: PINK PACIFIER (circle shield + pull-ring handle + golden nipple + sparkles) in RED-HAIRED BROTHER's RIGHT HAND (S05-S06)!
     pacifier = bpy.data.objects.new("SparklyPacifierRoot", None)
     bpy.context.scene.collection.objects.link(pacifier)
-    pacifier.parent = brother.hand_sockets["r_arm"]
+    pacifier.parent = table_brother.hand_sockets["r_arm"]
     pacifier.location = (0.04, -0.08, 0.10)
-    pacifier.rotation_euler = (-1.15, 0.0, -0.35)
-    # Butterfly-shaped pink shield (two overlapping ovals + center knob)
-    add_sphere("PaciWingL", (-0.10, 0, 0), 0.12, m_paci_pink, scale=(1.0, 0.28, 1.15), parent=pacifier)
-    add_sphere("PaciWingR", (0.10, 0, 0), 0.12, m_paci_pink, scale=(1.0, 0.28, 1.15), parent=pacifier)
-    add_sphere("PaciButton", (0, -0.045, 0), 0.072, m_paci_pink, parent=pacifier)
-    # Prominent pink pull-ring hanging cleanly below the button
-    add_torus("PaciRing", (0, -0.08, -0.11), 0.11, 0.026, m_paci_pink, rot=(0.25, 0, 0), parent=pacifier)
-    # Clear amber silicone nipple extending out the back so silhouette is 100% pacifier (not a donut!)
-    add_cyl("PaciNipStem", (0, 0.08, 0), 0.042, 0.14, m_paci_nip, rot=(math.pi / 2, 0, 0), parent=pacifier)
-    add_sphere("PaciNipBulb", (0, 0.17, 0), 0.065, m_paci_nip, scale=(1.0, 1.25, 1.0), parent=pacifier)
-    # 6 bright sparkling gems on the butterfly shield
-    for si, (sx, sz) in enumerate([(-0.14, 0.07), (0.14, 0.07), (-0.14, -0.07), (0.14, -0.07), (0.0, 0.09), (0.0, -0.02)]):
-        add_sphere(f"PaciGem_{si}", (sx, -0.052, sz), 0.024, m_paci_spark, parent=pacifier)
+    pacifier.rotation_euler = (-1.15, 0.0, -0.28)
+    add_cyl("PaciCircleShield", (0, 0, 0), 0.18, 0.045, m_paci_pink, rot=(math.pi / 2, 0, 0), parent=pacifier)
+    add_sphere("PaciCenterKnob", (0, -0.045, 0), 0.075, m_paci_pink, parent=pacifier)
+    add_torus("PaciHandleRing", (0, -0.08, -0.13), 0.12, 0.028, m_paci_pink, rot=(0.25, 0, 0), parent=pacifier)
+    add_cyl("PaciNipStem", (0, 0.08, 0), 0.044, 0.14, m_paci_nip, rot=(math.pi / 2, 0, 0), parent=pacifier)
+    add_sphere("PaciNipBulb", (0, 0.17, 0), 0.068, m_paci_nip, scale=(1.0, 1.25, 1.0), parent=pacifier)
+    for si, (sx, sz) in enumerate([(-0.11, 0.08), (0.11, 0.08), (-0.11, -0.06), (0.11, -0.06), (0.0, 0.11)]):
+        add_sphere(f"PaciGem_{si}", (sx, -0.045, sz), 0.024, m_paci_spark, parent=pacifier)
 
-    # 5. GF's PINK STRAWBERRY MILKSHAKE — ONE instance in GF's right hand (S01-S08), drops in S09 + broken cup stays on floor!
+    # 5. Fix 3: GF's PINK MILKSHAKE CUP — clearly visible in GF's right hand (S01-S08), drops & splashes on floor in S09!
     milkshake_hand = bpy.data.objects.new("MilkshakeHandRoot", None)
     bpy.context.scene.collection.objects.link(milkshake_hand)
     milkshake_hand.parent = gf.hand_sockets["r_arm"]
-    milkshake_hand.location = (0.0, -0.04, 0.04)
+    milkshake_hand.location = (0.0, -0.08, 0.08)
+    milkshake_hand.rotation_euler = (-1.15, 0.0, 0.0)
 
     def build_milkshake_meshes(prefix, parent):
-        add_cone(f"{prefix}_Cup", (0, 0, 0.06), 0.055, 0.085, 0.26, m_shake_pink, parent=parent)
-        add_sphere(f"{prefix}_Whip", (0, 0, 0.21), 0.082, m_shake_whip, scale=(1.0, 1.0, 0.72), parent=parent)
-        add_cyl(f"{prefix}_Straw", (0.02, 0, 0.29), 0.012, 0.18, m_straw_red, rot=(0.15, 0.18, 0), parent=parent)
+        add_cone(f"{prefix}_Cup", (0, 0, 0.08), 0.075, 0.115, 0.34, m_shake_pink, parent=parent)
+        add_sphere(f"{prefix}_Whip", (0, 0, 0.27), 0.105, m_shake_whip, scale=(1.0, 1.0, 0.72), parent=parent)
+        add_cyl(f"{prefix}_Straw", (0.025, 0, 0.38), 0.016, 0.22, m_straw_red, rot=(0.15, 0.18, 0), parent=parent)
 
     build_milkshake_meshes("ShakeHand", milkshake_hand)
 
     milkshake_drop = bpy.data.objects.new("MilkshakeDropRoot", None)
     bpy.context.scene.collection.objects.link(milkshake_drop)
     build_milkshake_meshes("ShakeDrop", milkshake_drop)
-    puddle = add_cyl("MilkshakePuddle", (-1.55, -0.35, 0.012), 0.48, 0.02, m_shake_pink, verts=32)
-    splash_drops = [add_sphere(f"ShakeSplash_{i}", (-1.55, -0.35, 0.12), 0.09 + (i % 2) * 0.025, m_shake_pink) for i in range(6)]
+    puddle = add_cyl("MilkshakePuddle", (-1.55, -0.35, 0.012), 0.52, 0.02, m_shake_pink, verts=32)
+    splash_drops = [add_sphere(f"ShakeSplash_{i}", (-1.55, -0.35, 0.12), 0.095 + (i % 2) * 0.025, m_shake_pink) for i in range(6)]
 
-    # 6. Rule 8: Blue Sweat Drop parented directly to HERO's HEAD PIVOT at temple level (+0.02 forward of skin!)
+    # 6. Rule 8: Blue Sweat Drop parented directly to NARRATOR's HEAD PIVOT at temple level (+0.02 forward!)
     bpy.context.view_layer.update()
-    hp = hero.pivots.get("head") or hero.root
-    target_temple_world = Vector((0.185, -0.19, 1.39))
-    sweat_drop = bpy.data.objects.new("HeroSweatDrop", None)
+    hp = narrator.pivots.get("head") or narrator.root
+    h_mn, h_mx = world_bbox(hp)
+    tz = (h_mn.z + h_mx.z) * 0.55 if h_mn.x < 1e8 else 1.48
+    ty = h_mn.y - 0.02 if h_mn.x < 1e8 else -0.20
+    tx = h_mx.x + 0.02 if h_mn.x < 1e8 else 0.20
+    sweat_drop = bpy.data.objects.new("NarratorSweatDrop", None)
     bpy.context.scene.collection.objects.link(sweat_drop)
     sweat_drop.parent = hp
-    sweat_drop.location = hp.matrix_world.inverted() @ target_temple_world
-    add_sphere("SweatDropMesh", (0, 0, 0), 0.040, m_sweat, scale=(0.75, 0.75, 1.45), parent=sweat_drop)
+    sweat_drop.location = hp.matrix_world.inverted() @ Vector((tx, ty, tz))
+    add_sphere("SweatDropMesh", (0, 0, 0), 0.042, m_sweat, scale=(0.75, 0.75, 1.45), parent=sweat_drop)
 
     return {
         "megaphone": megaphone,
@@ -970,7 +956,6 @@ def setup_lighting_and_render(cfg):
         bg.inputs[0].default_value = (1.0, 0.98, 0.95, 1.0)
         bg.inputs[1].default_value = 0.36
 
-    # Fix E: Warm Ceiling Spotlights focused right onto the central food court table area!
     spot_data = bpy.data.lights.new("CenterTableSpot", type="SPOT")
     spot_data.energy = 680
     spot_data.color = (1.0, 0.90, 0.74)
@@ -982,7 +967,6 @@ def setup_lighting_and_render(cfg):
     spot_obj.location = (0.0, -0.45, 6.10)
     spot_obj.rotation_euler = (0.12, 0.0, 0.0)
 
-    # Overhead warm-neutral mall skylight Area Lights across atrium + crowd + exit
     for li, lx in enumerate((-1.2, 3.8, 8.2)):
         ldata = bpy.data.lights.new(f"MallSkylightArea_{li}", type="AREA")
         ldata.energy = 210
@@ -992,7 +976,6 @@ def setup_lighting_and_render(cfg):
         sc.collection.objects.link(lobj)
         lobj.location = (lx, 0.2, 6.15)
 
-    # Gentle warm-white front fill so faces and metallic signage pop cleanly
     fill_data = bpy.data.lights.new("MallFrontFill", type="AREA")
     fill_data.energy = 58
     fill_data.size = 5.0
@@ -1027,7 +1010,7 @@ def build_camera():
     return rig, cam, cdata, tgt
 
 
-def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt):
+def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam, cdata, tgt):
     # Hide all transient props + laugh bubbles at frame 1
     for obj in [props["megaphone"], props["diaper"], props["pacifier"], props["milkshake_drop"], props["puddle"], props["sweat_drop"]] + props["sound_rings"] + props["splash_drops"] + world_objs["laugh_bubbles"]:
         set_hierarchy_hidden(obj, 1, True)
@@ -1042,40 +1025,54 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     key_pose_loc_rot(world_objs["door_r"], 1, rot=(0, 0,  1.35), interp="CONSTANT")
 
     # =========================================================================
-    # 11 MASTER-RULES SHOTS (ALL 6 FIX CATEGORIES LOCKED IN!)
+    # 11 MASTER-RULES SHOTS (ROUND 3 SWAPS: RED-HAIRED BROTHER ON TABLE S03-S06!)
     # =========================================================================
 
     # S01 (0.00 - 3.05s): "I took my girlfriend to the fancy shopping mall for our anniversary,"
-    hero.place(sec(0.0), (-0.85, -0.35, 0.0), rot_z=0.22)
-    hero.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
-    gf.place(sec(0.0), (-1.68, -0.30, 0.0), rot_z=0.38)
+    # Narrator & GF holding her bright pink milkshake cup; Red-Haired Brother stands nearby
+    narrator.place(sec(0.0), (-0.85, -0.35, 0.0), rot_z=0.22)
+    narrator.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
+    gf.place(sec(0.0), (-1.70, -0.30, 0.0), rot_z=0.35)
     gf.pose(sec(0.0), "hold_shake", head_yaw=0.0, snap=False)
-    brother.place(sec(0.0), (1.10, -0.20, 0.0), rot_z=-0.45)
-    brother.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
+    table_brother.place(sec(0.0), (1.15, -0.20, 0.0), rot_z=-0.45)
+    table_brother.pose(sec(0.0), "idle", head_yaw=0.0, snap=False)
 
     # S02 (3.05 - 6.03s): "and my brother begged to plan a romantic surprise."
-    brother.place(sec(3.05), (0.85, -0.30, 0.0), rot_z=-0.45)
-    brother.pose(sec(3.05), "beg", head_yaw=0.0)
-    hero.place(sec(3.05), (-0.45, -0.35, 0.0), rot_z=0.35)
-    hero.pose(sec(3.05), "idle", head_yaw=0.0)
+    # Red-Haired Brother (Sunglasses, Black Hoodie) begs with clasped hands beside Narrator
+    table_brother.place(sec(3.05), (0.85, -0.30, 0.0), rot_z=-0.45)
+    table_brother.pose(sec(3.05), "beg", head_yaw=0.0)
+    narrator.place(sec(3.05), (-0.45, -0.35, 0.0), rot_z=0.35)
+    narrator.pose(sec(3.05), "idle", head_yaw=0.0)
 
     # S03 (6.03 - 8.20s): "Suddenly, he jumped on the food court table with a giant megaphone..."
-    # Fix A: Brother (black outfit + mint accents, NO Donkey Cap!) jumps onto center food court table holding megaphone!
-    pop_visible(props["megaphone"], sec(6.03), frame_off=sec(13.30), target_scale=(1, 1, 1))
-    brother.place(sec(6.03), (0.85, -0.30, 0.0), rot_z=-0.25, interp="BEZIER")
-    brother.place(sec(6.22), (0.42, 0.02, 1.38), rot_z=-0.12, interp="BEZIER")
-    brother.place(sec(6.42), (0.0, 0.25, 0.88), rot_z=0.0, interp="CONSTANT")
-    brother.pose(sec(6.03), "hold_mega", head_yaw=0.0)
-    hero.place(sec(6.03), (-1.15, -0.35, 0.0), rot_z=0.35)
-    hero.pose(sec(6.03), "idle", head_yaw=0.0)
+    # Fix 1: RED-HAIRED BROTHER (Red Hair, Black Hoodie, Sunglasses) physically jumps ON TOP of the round table (z = 0.88)!
+    pop_visible(props["megaphone"], sec(6.03), frame_off=sec(10.23), target_scale=(1, 1, 1))
+    table_brother.place(sec(6.03), (0.85, -0.30, 0.0), rot_z=-0.25, interp="BEZIER")
+    table_brother.place(sec(6.22), (0.42, 0.02, 1.38), rot_z=-0.12, interp="BEZIER")
+    table_brother.place(sec(6.42), (0.0, 0.25, 0.88), rot_z=0.0, interp="CONSTANT")
+    table_brother.pose(sec(6.03), "hold_mega", head_yaw=0.0)
+    narrator.place(sec(6.03), (-1.15, -0.35, 0.0), rot_z=0.35)
+    narrator.pose(sec(6.03), "idle", head_yaw=0.0)
+    # GF holds milkshake cup looking shocked!
+    gf.place(sec(6.03), (-1.92, -0.30, 0.0), rot_z=0.38)
+    gf.pose(sec(6.03), "hold_shake", head_yaw=0.0)
 
-    # S04 (8.20 - 10.23s): "...and screamed," (Low-angle table dominance shot!)
-    brother.place(sec(8.20), (0.0, 0.25, 0.88), rot_z=0.0)
-    brother.pose(sec(8.20), "yell_mega", head_yaw=0.0)
+    # S04 (8.20 - 10.23s): "...and screamed," — Red-Haired Brother on table raises megaphone!
+    table_brother.place(sec(8.20), (0.0, 0.25, 0.88), rot_z=0.0)
+    table_brother.pose(sec(8.20), "yell_mega", head_yaw=0.0)
 
-    # S05 (10.23 - 13.31s): "Everyone, my bro still needs a nightlight!" (3 sound rings fade in 8 frames!)
-    hero.place(sec(10.23), (-1.15, -0.30, 0.0), rot_z=0.18)
-    hero.pose(sec(10.23), "shock", head_yaw=0.0)
+    # S05 (10.23 - 13.31s): "Everyone, my bro still needs a nightlight!"
+    # Fix 2: RED-HAIRED BROTHER ON TABLE holds GIANT WHITE DIAPER (LEFT hand) & PINK PACIFIER (RIGHT hand) in S05-S06!
+    table_brother.place(sec(10.23), (0.0, 0.25, 0.88), rot_z=0.0)
+    table_brother.pose(sec(10.23), "show_baby", head_yaw=0.0)
+    pop_visible(props["diaper"], sec(10.23), target_scale=(1, 1, 1))
+    pop_visible(props["pacifier"], sec(10.23), target_scale=(1, 1, 1))
+    narrator.place(sec(10.23), (-1.18, -0.30, 0.0), rot_z=0.18)
+    narrator.pose(sec(10.23), "shock", head_yaw=0.0)
+    gf.place(sec(10.23), (-1.95, -0.30, 0.0), rot_z=0.32)
+    gf.pose(sec(10.23), "hold_shake", head_yaw=0.0)
+
+    # 3 sound rings burst from Red-Haired Brother's shout in S05 and fade out completely within 8 frames!
     for ri, sr in enumerate(props["sound_rings"]):
         f_on = sec(10.23) + ri * 2
         f_mid = f_on + 4
@@ -1084,34 +1081,31 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         set_hierarchy_hidden(sr, f_on - 1, True)
         set_hierarchy_hidden(sr, f_on, False)
         set_hierarchy_hidden(sr, f_off, True)
-        key_pose_loc_rot(sr, max(1, f_on - 1), loc=(0, -0.40, 0.10), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
-        key_pose_loc_rot(sr, f_on, loc=(0, -0.44, 0.10), scale=(0.85, 0.85, 0.85), interp="BEZIER")
-        key_pose_loc_rot(sr, f_mid, loc=(0, -0.82, 0.10), scale=(2.10, 2.10, 2.10), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off - 1, loc=(0, -1.18, 0.10), scale=(0.15, 0.15, 0.15), interp="BEZIER")
-        key_pose_loc_rot(sr, f_off, loc=(0, -1.20, 0.10), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        key_pose_loc_rot(sr, max(1, f_on - 1), loc=(0.0, -0.05, 2.30), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
+        key_pose_loc_rot(sr, f_on, loc=(0.0, -0.10, 2.30), scale=(0.85, 0.85, 0.85), interp="BEZIER")
+        key_pose_loc_rot(sr, f_mid, loc=(0.0, -0.45, 2.30), scale=(2.10, 2.10, 2.10), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off - 1, loc=(0.0, -0.78, 2.30), scale=(0.15, 0.15, 0.15), interp="BEZIER")
+        key_pose_loc_rot(sr, f_off, loc=(0.0, -0.80, 2.30), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
     # S06 (13.31 - 16.81s): "Then he pulled out a giant diaper and a sparkly pink pacifier,"
-    # Fix B: Clear sculpted Giant White Diaper (left hand) + Sparkly Pink Pacifier (right hand) on table!
-    brother.place(sec(13.31), (0.0, 0.25, 0.88), rot_z=0.0)
-    brother.pose(sec(13.31), "show_baby", head_yaw=0.0)
-    pop_visible(props["diaper"], sec(13.31), target_scale=(1, 1, 1))
-    pop_visible(props["pacifier"], sec(13.31), target_scale=(1, 1, 1))
+    # Close low-angle shot of RED-HAIRED BROTHER on table holding WHITE DIAPER (left) & PINK PACIFIER (right)!
+    table_brother.place(sec(13.31), (0.0, 0.25, 0.88), rot_z=0.0)
+    table_brother.pose(sec(13.31), "show_baby", head_yaw=0.0)
 
-    # S07 (16.81 - 18.86s): "yelling, 'Who's a big baby?!'" — Tight horror reaction on Hero + temple sweat drop!
-    hero.place(sec(16.81), (-1.15, -0.30, 0.0), rot_z=0.0)
-    hero.pose(sec(16.81), "shock", head_yaw=0.0)
+    # S07 (16.81 - 18.86s): "yelling, 'Who's a big baby?!'" — Tight horror reaction on Narrator + temple sweat drop!
+    narrator.place(sec(16.81), (-1.18, -0.30, 0.0), rot_z=0.0)
+    narrator.pose(sec(16.81), "shock", head_yaw=0.0)
     pop_visible(props["sweat_drop"], sec(16.81), target_scale=(1, 1, 1))
 
     # S08 (18.86 - 21.11s): "The whole mall started laughing and recording!"
-    # Fix D: Stylish shoppers holding recording phones + Laugh VFX bubbles pop cleanly over their heads!
     for bi, lb in enumerate(world_objs["laugh_bubbles"]):
         pop_visible(lb, sec(18.90) + bi * 2, frame_off=sec(21.11), target_scale=(1, 1, 1))
 
     # S09 (21.11 - 22.35s): "My girlfriend dropped her milkshake..."
-    # Fix C: Hero moved cleanly out of GF's shot so GF is 100% unobstructed dropping milkshake -> splash VFX -> cup stays on floor!
-    hero.place(sec(21.11), (-0.45, 0.15, 0.0), rot_z=0.0)
-    gf.place(sec(21.11), (-1.85, -0.25, 0.0), rot_z=0.15)
-    gf.pose(sec(21.11), "drop_shake", head_yaw=0.0)
+    # Fix 3: GF TURNING AWAY (rot_z=1.18 toward EXIT, NOT kneeling!) as milkshake cup falls & splashes into pink puddle!
+    narrator.place(sec(21.11), (-0.35, 0.25, 0.0), rot_z=0.0)
+    gf.place(sec(21.11), (-1.85, -0.25, 0.0), rot_z=1.18)
+    gf.pose(sec(21.11), "turn_drop", head_yaw=-0.25)
     set_hierarchy_hidden(props["milkshake_hand"], sec(21.15) - 1, False)
     set_hierarchy_hidden(props["milkshake_hand"], sec(21.15), True)
     pop_visible(props["milkshake_drop"], sec(21.15), target_scale=(1, 1, 1))
@@ -1119,7 +1113,6 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     key_pose_loc_rot(props["milkshake_drop"], sec(21.45), loc=(-1.55, -0.35, 0.08), rot=(1.55, 0.35, 0.4), interp="CONSTANT")
     pop_visible(props["puddle"], sec(21.45), target_scale=(1, 1, 1))
 
-    # 8-frame milkshake splash VFX on floor (Rule 9)
     for i, sd in enumerate(props["splash_drops"]):
         f_on = sec(21.45)
         f_mid = f_on + 4
@@ -1130,7 +1123,7 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         set_hierarchy_hidden(sd, f_off, True)
         ang = i * (2 * math.pi / len(props["splash_drops"]))
         x0, y0, z0 = -1.55, -0.35, 0.08
-        x1, y1, z1 = -1.55 + math.cos(ang) * 0.44, -0.35 + math.sin(ang) * 0.44, 0.36
+        x1, y1, z1 = -1.55 + math.cos(ang) * 0.46, -0.35 + math.sin(ang) * 0.46, 0.38
         key_pose_loc_rot(sd, max(1, f_on - 1), loc=(x0, y0, z0), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
         key_pose_loc_rot(sd, f_on, loc=(x0, y0, z0), scale=(1.0, 1.0, 1.0), interp="BEZIER")
         key_pose_loc_rot(sd, f_mid, loc=((x0 + x1) * 0.5, (y0 + y1) * 0.5, z1), scale=(1.0, 1.0, 1.0), interp="BEZIER")
@@ -1138,17 +1131,17 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         key_pose_loc_rot(sd, f_off, loc=(x1, y1, 0.08), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
 
     # S10 (22.35 - 24.10s): "...and sprinted out the exit."
-    # Fix C & F: Full high-energy RUN/SPRINT cycle fleeing outward toward the framed glass EXIT doors!
-    gf.sprint(sec(22.35), sec(24.05), (6.35, -0.25, 0.0), (9.40, -0.25, 0.0), rot_z=1.57)
+    # Fix 3: Fast SPRINT/RUN cycle across the mall floor straight out the EXIT door!
+    gf.sprint(sec(22.35), sec(24.05), (5.20, -0.25, 0.0), (9.55, -0.25, 0.0), rot_z=1.57)
 
     # S11 (24.10 - 25.31s): "Comment what you'd do!"
-    hero.place(sec(24.10), (-1.15, -0.30, 0.0), rot_z=0.0)
-    hero.pose(sec(24.10), "shrug", head_yaw=0.0)
+    narrator.place(sec(24.10), (-1.18, -0.30, 0.0), rot_z=0.0)
+    narrator.pose(sec(24.10), "shrug", head_yaw=0.0)
 
     # =========================================================================
     # RULE 16: FACE CHANGES STRICTLY ON AUDIO BEATS
     # =========================================================================
-    hero.set_faces([
+    narrator.set_faces([
         (sec(0.0),   "smile"),
         (sec(3.05),  "smug"),
         (sec(6.03),  "shocked"),
@@ -1156,45 +1149,47 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
         (sec(16.81), "horror"),
         (sec(24.10), "sad"),
     ])
-    brother.set_faces([
-        (sec(0.0),   "smirk"),
+    table_brother.set_faces([
+        (sec(0.0),   "smug"),
         (sec(3.05),  "smile"),
-        (sec(6.03),  "evil"),
+        (sec(6.03),  "roar"),
         (sec(8.20),  "roar"),
-        (sec(13.31), "laugh"),
+        (sec(10.23), "roar"),
+        (sec(13.31), "smile"),
     ])
+    # Fix 3: GF shocked/scared from S03 through S08, then pure disgust in S09-S10!
     gf.set_faces([
         (sec(0.0),   "smile"),
-        (sec(10.23), "shocked"),
+        (sec(6.03),  "shocked"),
         (sec(21.11), "disgust"),
     ])
 
     # =========================================================================
-    # 11 MASTER-RULES CAMERA SHOTS (Fix F: Low-angle dominance + clean eye-lines)
+    # 11 MASTER-RULES CAMERA SHOTS
     # =========================================================================
     shots = [
-        # S01: Fancy Shopping Mall Atrium & Food Court — Hero & GF with milkshake (clean framing, zero sign crop!)
+        # S01: Fancy Shopping Mall Atrium & Food Court — Narrator & GF holding bright pink milkshake
         (0.00,  3.05,  (-1.25, -4.45, 1.30), (-1.25, -4.15, 1.30), (-1.25, -0.30, 1.08), (-1.25, -0.30, 1.08), 32, 34,  0.0, None, 0.0),
-        # S02: Brother begging to plan romantic surprise beside Hero (+6 deg Dutch tilt)
+        # S02: Red-Haired Brother (Sunglasses) begging beside Narrator (+6 deg Dutch tilt)
         (3.05,  6.03,  (0.20, -3.95, 1.26),  (0.20, -3.68, 1.26),  (0.20, -0.32, 1.06),  (0.20, -0.32, 1.06),  34, 36,  6.0, None, 0.0),
-        # S03: Low-angle wide shot — Brother on table holding megaphone towering over Hero + glossy GRAND MALL banner!
-        (6.03,  8.20,  (-0.38, -5.05, 1.15), (-0.38, -4.72, 1.15), (-0.38, 0.15, 1.68),  (-0.38, 0.15, 1.68),  28, 30,  0.0, None, 0.0),
-        # S04: Dramatic low-angle shot looking UP at Brother on table screaming into megaphone (-7 deg Dutch tilt!)
+        # S03: Low-angle wide shot — Red-Haired Brother on table holding megaphone, Narrator & shocked GF below!
+        (6.03,  8.20,  (-0.55, -5.25, 1.15), (-0.55, -4.92, 1.15), (-0.55, 0.15, 1.66),  (-0.55, 0.15, 1.66),  27, 29,  0.0, None, 0.0),
+        # S04: Dramatic low-angle shot looking UP at Red-Haired Brother on table screaming into megaphone (-7 deg tilt!)
         (8.20,  10.23, (0.0, -3.25, 1.35),   (0.0, -2.98, 1.35),   (0.0, 0.25, 2.02),    (0.0, 0.25, 2.04),    35, 38, -7.0, None, 0.0),
-        # S05: Low-angle Megaphone blast + 3 expanding sound rings + shocked Hero beside table (+6.5 deg tilt + 4-frame shake!)
-        (10.23, 13.31, (-0.50, -5.10, 1.18), (-0.50, -4.78, 1.18), (-0.50, 0.10, 1.64),  (-0.50, 0.10, 1.64),  27, 29,  6.5, 10.25, 0.12),
-        # S06: Low-angle shot of Brother on table holding Giant White Diaper & Sparkly Pink Pacifier (-6 deg tilt!)
+        # S05: Low-angle wide shot — Red-Haired Brother on table holding WHITE DIAPER & PINK PACIFIER + 3 sound rings!
+        (10.23, 13.31, (-0.55, -5.25, 1.18), (-0.55, -4.92, 1.18), (-0.55, 0.10, 1.64),  (-0.55, 0.10, 1.64),  27, 29,  6.5, 10.25, 0.12),
+        # S06: Low-angle close-up of Red-Haired Brother on table holding GIANT WHITE DIAPER (left) & PINK PACIFIER (right)!
         (13.31, 16.81, (0.0, -3.60, 1.42),   (0.0, -3.32, 1.42),   (0.0, 0.25, 1.98),    (0.0, 0.25, 2.00),    33, 36, -6.0, None, 0.0),
-        # S07: Tight horror reaction on Hero with temple sweat drop (+8 deg Dutch tilt)
-        (16.81, 18.86, (-1.15, -2.48, 1.22), (-1.15, -2.24, 1.22), (-1.15, -0.30, 1.16), (-1.15, -0.30, 1.18), 40, 43,  8.0, None, 0.0),
-        # S08: Stylish mall-goers wearing sunglasses & hats, recording on phones with Laugh VFX bubbles (-5.5 deg tilt!)
+        # S07: Tight horror reaction on Narrator with temple sweat drop (+8 deg Dutch tilt)
+        (16.81, 18.86, (-1.18, -2.48, 1.24), (-1.18, -2.24, 1.24), (-1.18, -0.30, 1.18), (-1.18, -0.30, 1.20), 40, 43,  8.0, None, 0.0),
+        # S08: Approved stylish mall-goers recording on phones with Laugh VFX bubbles (-5.5 deg tilt!)
         (18.86, 21.11, (3.62, -4.65, 1.38),  (3.62, -4.32, 1.38),  (3.62, -0.25, 1.22),  (3.62, -0.25, 1.22),  30, 32, -5.5, None, 0.0),
-        # S09: Clean unobstructed shot of GF dropping her pink milkshake onto mall floor + 8-frame splash (+7 deg tilt!)
+        # S09: GF turning away in disgust as milkshake falls & splashes into pink puddle on floor (+7 deg tilt!)
         (21.11, 22.35, (-1.75, -3.65, 1.15), (-1.75, -3.38, 1.15), (-1.70, -0.28, 0.88), (-1.70, -0.28, 0.88), 35, 38,  7.0, None, 0.0),
-        # S10: Low-angle sprint shot — GF fleeing outward through framed glass Mall EXIT doors!
-        (22.35, 24.10, (6.15, -3.85, 1.18),  (6.45, -3.55, 1.18),  (8.15, -0.25, 1.36),  (8.45, -0.25, 1.36),  31, 33,  0.0, None, 0.0),
-        # S11: Chest-up CTA close-up of Hero shrugging in mall food court with temple sweat drop (level 0 deg)
-        (24.10, 25.31, (-1.15, -2.65, 1.22), (-1.15, -2.45, 1.22), (-1.15, -0.30, 1.12), (-1.15, -0.30, 1.14), 38, 41,  0.0, None, 0.0),
+        # S10: Low-angle side-rear sprint shot — GF mid-stride SPRINTING toward the framed glass Mall EXIT doors!
+        (22.35, 24.10, (5.85, -4.15, 1.18),  (6.25, -3.85, 1.18),  (7.85, -0.25, 1.28),  (8.35, -0.25, 1.28),  30, 32,  0.0, None, 0.0),
+        # S11: Chest-up CTA close-up of Narrator shrugging in mall food court with temple sweat drop (level 0 deg)
+        (24.10, 25.31, (-1.18, -2.65, 1.24), (-1.18, -2.45, 1.24), (-1.18, -0.30, 1.14), (-1.18, -0.30, 1.16), 38, 41,  0.0, None, 0.0),
     ]
 
     for s0, s1, c0, c1, t0, t1, l0, l1, roll_deg, shake_s, shake_amp in shots:
@@ -1244,14 +1239,17 @@ def main():
     setup_lighting_and_render(cfg)
     world_objs = build_fancy_shopping_mall()
 
-    hero = ActorRig("Hero", build_hero_red(), target_height=1.85)
-    brother = ActorRig("Brother", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smirk", name="HeroBrother"), target_height=1.90)
-    style_brother_mint_no_cap(brother)
+    # Fix 1: Swap actors! Red-Haired / Black-Hoodie / Sunglasses model = table_brother ON TABLE (S03-S06);
+    # Clean dark-haired black-outfit model (NO cap, NO teal tie) = narrator (boyfriend) on floor!
+    table_brother = ActorRig("TableBrother", build_hero_red(), target_height=1.88)
+    attach_sunglasses_to_actor(table_brother)
+    narrator = ActorRig("Narrator", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroNarrator"), target_height=1.86)
+    clean_narrator_no_cap(narrator)
     gf = ActorRig("GF", build_hero_gf(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroGF"), target_height=1.78)
 
-    props = build_props_and_fx(hero, brother, gf)
+    props = build_props_and_fx(narrator, table_brother, gf)
     cam_rig, cam, cdata, tgt = build_camera()
-    animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, tgt)
+    animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam, cdata, tgt)
 
     sc = bpy.context.scene
     sc.frame_start = 1
