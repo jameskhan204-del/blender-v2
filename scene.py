@@ -18,7 +18,7 @@ from hero_red import build_hero_red
 from characters.hero_gf import build_hero_gf
 
 FPS = 30
-TEX_DIR = "/tmp/ep7_v3_tex"
+TEX_DIR = "/tmp/ep7_v4_tex"
 os.makedirs(TEX_DIR, exist_ok=True)
 
 
@@ -90,6 +90,7 @@ def make_image_mat(name, img_path, emit=0.40, rough=0.36, metallic=0.05, alpha_b
 
 
 def make_gym_floor_mat(name="GymHardwoodFloor"):
+    """Xenost Floor Upgrade: Glossy staggered wood planks, roughness=0.25, crisp dark plank lines, soft reflection."""
     mat = bpy.data.materials.new(name)
     mat.use_nodes = True
     nt = mat.node_tree
@@ -97,30 +98,63 @@ def make_gym_floor_mat(name="GymHardwoodFloor"):
     out = nt.nodes.new("ShaderNodeOutputMaterial")
     bsdf = nt.nodes.new("ShaderNodeBsdfPrincipled")
     tc = nt.nodes.new("ShaderNodeTexCoord")
+
+    # Staggered hardwood plank grid (long planks along X, narrow plank strips along Y)
     mp = nt.nodes.new("ShaderNodeMapping")
-    mp.inputs["Scale"].default_value = (1.0, 9.0, 1.0)
-    chk = nt.nodes.new("ShaderNodeTexChecker")
-    chk.inputs["Color1"].default_value = (0.86, 0.62, 0.34, 1.0)
-    chk.inputs["Color2"].default_value = (0.76, 0.52, 0.27, 1.0)
-    chk.inputs["Scale"].default_value = 14.0
+    mp.inputs["Scale"].default_value = (0.75, 4.2, 1.0)
+
+    brick = nt.nodes.new("ShaderNodeTexBrick")
+    brick.offset = 0.5
+    brick.offset_frequency = 2
+    brick.squash = 1.0
+    brick.inputs["Scale"].default_value = 1.0
+    brick.inputs["Mortar Size"].default_value = 0.024
+    brick.inputs["Mortar Smooth"].default_value = 0.12
+    brick.inputs["Bias"].default_value = 0.0
+    brick.inputs["Brick Width"].default_value = 1.0
+    brick.inputs["Row Height"].default_value = 0.25
+    brick.inputs["Color1"].default_value = (0.88, 0.56, 0.23, 1.0)
+    brick.inputs["Color2"].default_value = (0.74, 0.43, 0.15, 1.0)
+    brick.inputs["Mortar"].default_value = (0.24, 0.11, 0.03, 1.0)
+
+    # Subtle longitudinal wood grain variation
+    mp_grain = nt.nodes.new("ShaderNodeMapping")
+    mp_grain.inputs["Scale"].default_value = (1.5, 28.0, 1.0)
+    noise = nt.nodes.new("ShaderNodeTexNoise")
+    noise.inputs["Scale"].default_value = 6.0
+    noise.inputs["Detail"].default_value = 4.0
+
+    mix_grain = nt.nodes.new("ShaderNodeMix")
+    mix_grain.data_type = "RGBA"
+    mix_grain.blend_type = "MULTIPLY"
+    mix_grain.inputs["Factor"].default_value = 0.16
 
     ao = nt.nodes.new("ShaderNodeAmbientOcclusion")
-    ao.samples = 8
-    ao.inputs["Distance"].default_value = 0.8
-    mix = nt.nodes.new("ShaderNodeMix")
-    mix.data_type = "RGBA"
-    mix.blend_type = "MULTIPLY"
-    mix.inputs["Factor"].default_value = 0.45
+    ao.samples = 12
+    ao.inputs["Distance"].default_value = 0.9
+    mix_ao = nt.nodes.new("ShaderNodeMix")
+    mix_ao.data_type = "RGBA"
+    mix_ao.blend_type = "MULTIPLY"
+    mix_ao.inputs["Factor"].default_value = 0.52
 
-    bsdf.inputs["Roughness"].default_value = 0.22
+    # Glossy gymnasium varnish (roughness 0.25 + clearcoat sheen for soft player reflections!)
+    bsdf.inputs["Roughness"].default_value = 0.25
     if "Specular IOR Level" in bsdf.inputs:
-        bsdf.inputs["Specular IOR Level"].default_value = 0.55
+        bsdf.inputs["Specular IOR Level"].default_value = 0.72
+    if "Coat Weight" in bsdf.inputs:
+        bsdf.inputs["Coat Weight"].default_value = 0.35
+        bsdf.inputs["Coat Roughness"].default_value = 0.14
 
     nt.links.new(tc.outputs["Object"], mp.inputs["Vector"])
-    nt.links.new(mp.outputs["Vector"], chk.inputs["Vector"])
-    nt.links.new(chk.outputs["Color"], mix.inputs["A"])
-    nt.links.new(ao.outputs["AO"], mix.inputs["B"])
-    nt.links.new(mix.outputs["Result"], bsdf.inputs["Base Color"])
+    nt.links.new(mp.outputs["Vector"], brick.inputs["Vector"])
+    nt.links.new(tc.outputs["Object"], mp_grain.inputs["Vector"])
+    nt.links.new(mp_grain.outputs["Vector"], noise.inputs["Vector"])
+
+    nt.links.new(brick.outputs["Color"], mix_grain.inputs["A"])
+    nt.links.new(noise.outputs["Color"], mix_grain.inputs["B"])
+    nt.links.new(mix_grain.outputs["Result"], mix_ao.inputs["A"])
+    nt.links.new(ao.outputs["AO"], mix_ao.inputs["B"])
+    nt.links.new(mix_ao.outputs["Result"], bsdf.inputs["Base Color"])
     nt.links.new(bsdf.outputs["BSDF"], out.inputs["Surface"])
     return mat
 
@@ -922,20 +956,19 @@ class ActorRig:
                     set_key(pv, "rotation_euler", frame - 1, interp="CONSTANT")
 
         presets = {
-            "idle":          {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "seated_idle":   {"l_arm": (-0.28, 0.08, 0.0),   "r_arm": (-0.28, -0.08, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "hold_ball":     {"l_arm": (-0.65, 0.18, 0.0),   "r_arm": (-0.65, -0.18, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "dunk_jump":     {"l_arm": (-2.45, 0.12, 0.0),   "r_arm": (-2.45, -0.12, 0.0),  "l_leg": (-0.35, 0, 0),"r_leg": (0.45, 0, 0)},
-            # Fix 4: Brother holds BLACK PA MIC in RIGHT hand at CHEST HEIGHT (yelling face 100% visible!)
-            "hold_mic":      {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.08, -0.34, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Fix 2: Brother holds GIANT JUICE BOX in LEFT hand (angled slightly INWARD so never cropped!) + WHITE BIB in RIGHT hand!
-            "show_baby":     {"l_arm": (-1.32, 0.14, 0.0),   "r_arm": (-1.35, 0.16, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Fix 10: After handing bib, Brother's RIGHT hand drops cleanly to IDLE (0 deg) while LEFT hand keeps Juice Box!
-            "hold_juice_only": {"l_arm": (-1.28, 0.14, 0.0), "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            # Fix 1: GF raises BOTH HANDS straight up in front of her cheeks/face to COVER HER FACE!
-            "hands_face":    {"l_arm": (-2.28, 0.36, 0.0),   "r_arm": (-2.28, -0.36, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "shock":         {"l_arm": (-1.05, -0.38, 0.0),  "r_arm": (-1.05, 0.38, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
-            "shrug":         {"l_arm": (-0.45, -0.34, 0.0),  "r_arm": (-0.45, 0.34, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "idle":            {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "seated_idle":     {"l_arm": (-0.28, 0.08, 0.0),   "r_arm": (-0.28, -0.08, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "hold_ball":       {"l_arm": (-0.65, 0.18, 0.0),   "r_arm": (-0.65, -0.18, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 1: Arms spread cleanly wide on dunk jump so Hero's excited upward-looking face is NEVER hidden by his arm!
+            "dunk_jump":       {"l_arm": (-2.22, -0.36, 0.0),  "r_arm": (-2.22, 0.36, 0.0),   "l_leg": (-0.32, 0, 0),"r_leg": (0.42, 0, 0)},
+            # Fix 3: Brother holds BLACK PA MIC in RIGHT hand near his mouth for whole yell beat (never on desk!)
+            "hold_mic":        {"l_arm": (0.0, 0.0, 0.0),      "r_arm": (-1.62, -0.38, 0.0),  "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "show_baby":       {"l_arm": (-1.32, 0.14, 0.0),   "r_arm": (-1.35, 0.16, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "hold_juice_only": {"l_arm": (-1.28, 0.14, 0.0),   "r_arm": (0.0, 0.0, 0.0),      "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            # Fix 5: GF raises BOTH HANDS HIGH & INWARD right over her eyes on "MY"!
+            "hands_face":      {"l_arm": (-2.76, 0.44, -0.16), "r_arm": (-2.76, -0.44, 0.16), "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "shock":           {"l_arm": (-1.05, -0.38, 0.0),  "r_arm": (-1.05, 0.38, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
+            "shrug":           {"l_arm": (-0.45, -0.34, 0.0),  "r_arm": (-0.45, 0.34, 0.0),   "l_leg": (0, 0, 0),    "r_leg": (0, 0, 0)},
         }
         p = presets.get(style, presets["idle"])
         for k in ("l_arm", "r_arm", "l_leg", "r_leg"):
@@ -1202,22 +1235,46 @@ def build_school_gymnasium():
     add_torus("CenterCircle", (3.60, 0.5, 0.006), 1.35, 0.04, m_line, rot=(0, 0, 0))
     add_torus("FreeThrowArc", (0.25, 0.5, 0.006), 1.15, 0.04, m_line, rot=(0, 0, 0))
 
-    # 2. Enclosed Gym Walls — with REAL cutout doorway on Right Wall (x=9.35, opening y=-1.25..0.65, z=0..2.85)!
-    add_box("GymBackWall", (1.5, 6.20, 3.60), (26.0, 0.30, 7.20), m_wall)
-    add_box("GymBackTrim", (1.5, 6.02, 0.90), (26.0, 0.06, 1.80), m_brick)
-    add_box("GymLeftWall", (-6.80, 0.5, 3.60), (0.30, 18.0, 7.20), m_wall)
-    # Right wall built in 3 segments around the open EXIT doorway!
-    add_box("GymRightWallFront", (9.35, -4.90, 3.60), (0.30, 7.30, 7.20), m_wall)
-    add_box("GymRightWallBack",  (9.35,  4.85, 3.60), (0.30, 8.40, 7.20), m_wall)
-    add_box("GymRightWallTop",   (9.35, -0.30, 5.05), (0.30, 2.00, 4.30), m_wall)
-    # Bright hallway beyond the open EXIT doorway so GF walks into real daylight space!
+    # 2. Xenost Two-Tone Walls (Saturated Royal Blue Wainscot + Warm Cream Upper + Chair Rail) + White Ceiling & Crown Molding!
+    m_wall_cream = make_mat("GymWarmCreamWall", (0.98, 0.92, 0.78), rough=0.42, use_ao=True)
+    m_wainscot_blue = make_mat("GymRoyalWainscot", (0.08, 0.22, 0.58), rough=0.35, use_ao=True)
+    m_ceiling_white = make_mat("GymPureWhiteCeiling", (0.99, 0.99, 1.00), rough=0.35)
+    m_molding_white = make_mat("GymCrownMolding", (0.97, 0.96, 0.94), rough=0.28)
+
+    add_box("GymBackWall", (1.5, 6.20, 3.60), (26.0, 0.30, 7.20), m_wall_cream)
+    add_box("GymBackWainscot", (1.5, 6.02, 1.05), (26.0, 0.06, 2.10), m_wainscot_blue)
+    add_box("GymBackChairRail", (1.5, 5.99, 2.12), (26.0, 0.10, 0.10), m_gold)
+
+    add_box("GymLeftWall", (-6.80, 0.5, 3.60), (0.30, 18.0, 7.20), m_wall_cream)
+    add_box("GymLeftWainscot", (-6.62, 0.5, 1.05), (0.06, 18.0, 2.10), m_wainscot_blue)
+    add_box("GymLeftChairRail", (-6.59, 0.5, 2.12), (0.10, 18.0, 0.10), m_gold)
+
+    # Right wall built in 3 segments around the open EXIT doorway, with matching saturated blue wainscot + chair rail!
+    add_box("GymRightWallFront", (9.35, -4.90, 3.60), (0.30, 7.30, 7.20), m_wall_cream)
+    add_box("GymRightWainscotF", (9.17, -4.90, 1.05), (0.06, 7.30, 2.10), m_wainscot_blue)
+    add_box("GymRightRailF",     (9.14, -4.90, 2.12), (0.10, 7.30, 0.10), m_gold)
+
+    add_box("GymRightWallBack",  (9.35,  4.85, 3.60), (0.30, 8.40, 7.20), m_wall_cream)
+    add_box("GymRightWainscotB", (9.17,  4.85, 1.05), (0.06, 8.40, 2.10), m_wainscot_blue)
+    add_box("GymRightRailB",     (9.14,  4.85, 2.12), (0.10, 8.40, 0.10), m_gold)
+
+    add_box("GymRightWallTop",   (9.35, -0.30, 5.05), (0.30, 2.00, 4.30), m_wall_cream)
+
+    # Bright hallway beyond the open EXIT doorway
     add_box("ExitHallFloor", (11.5, -0.30, -0.04), (5.0, 4.0, 0.10), m_hall_floor)
     add_box("ExitHallBackGlow", (13.2, -0.30, 2.00), (0.10, 5.0, 4.50), m_exterior_day)
 
-    add_box("GymCeiling", (1.5, 0.5, 7.25), (26.0, 18.0, 0.22), m_wall)
-    for gx in (-2.5, 2.0, 6.5):
-        add_box(f"GymLightBox_{gx}", (gx, 0.6, 6.95), (2.2, 2.2, 0.14), m_steel)
-        add_box(f"GymLightPanel_{gx}", (gx, 0.6, 6.86), (1.9, 1.9, 0.04), m_ceiling_light)
+    # White Ceiling + Stepped 3D Crown Molding + Glowing Light Panels over court
+    add_box("GymCeiling", (1.5, 0.5, 7.25), (26.0, 18.0, 0.22), m_ceiling_white)
+    add_box("CrownMoldBack1",  (1.5, 5.96, 7.06), (25.6, 0.24, 0.18), m_molding_white)
+    add_box("CrownMoldBack2",  (1.5, 5.90, 7.13), (25.6, 0.36, 0.08), m_gold)
+    add_box("CrownMoldLeft1",  (-6.56, 0.5, 7.06), (0.24, 17.6, 0.18), m_molding_white)
+    add_box("CrownMoldRight1", (9.12,  0.5, 7.06), (0.24, 17.6, 0.18), m_molding_white)
+
+    for gx in (-2.5, 1.2, 4.9):
+        for gy in (-0.8, 2.2):
+            add_box(f"GymLightBox_{gx}_{gy}", (gx, gy, 7.06), (2.1, 1.6, 0.12), m_steel)
+            add_box(f"GymLightPanel_{gx}_{gy}", (gx, gy, 6.99), (1.85, 1.38, 0.04), m_ceiling_light)
 
     b1_png = render_sign_png("gym_banner_1.png", [("TIGERS", 132), ("VARSITY", 98)], bg=(18, 42, 108), border=(245, 198, 44), colors=[(255, 224, 88), (255, 255, 255)], size=(512, 512))
     add_sign_panel("GymBannerL", (-3.8, 5.95, 5.15), 1.45, 1.65, b1_png, backing_mat=m_gold, emit=0.35)
@@ -1270,12 +1327,24 @@ def build_school_gymnasium():
     sb_mini_png = render_sign_png("scorer_desk_sign.png", [("SCOREKEEPER", 68)], bg=(18, 42, 108), border=(255, 212, 48), colors=[(255, 240, 120)], size=(640, 256))
     add_sign_panel("ScorerDeskSign", (4.35, 2.16, 0.44), 1.56, 0.56, sb_mini_png, emit=0.45)
 
-    # 6. Tiered Wooden Bleachers
+    # 6. Tiered Gymnasium Bleachers with Padded Cushions, Cushion Seams & Stitched Trim (Fix 7!)
+    m_cushion_navy = make_mat("BleacherCushionNavy", (0.10, 0.20, 0.46), rough=0.42, use_ao=True)
+    m_seam_dark    = make_mat("BleacherSeamDark",    (0.04, 0.08, 0.20), rough=0.50)
+    m_stitch_gold  = make_mat("BleacherStitchGold",  (0.96, 0.80, 0.24), rough=0.30)
+
     for ti in range(4):
         bz = 0.24 + ti * 0.44
         by = 3.85 + ti * 0.52
-        add_box(f"BleacherBench_{ti}", (0.20, by, bz), (5.20, 0.46, 0.08), m_wood)
+        add_box(f"BleacherBench_{ti}", (0.20, by, bz), (5.20, 0.46, 0.07), m_wood)
         add_box(f"BleacherRiser_{ti}", (0.20, by + 0.18, bz - 0.22), (5.20, 0.06, 0.44), m_steel)
+        # Segmented padded cushions with recessed cushion seams & stitched gold/white piping trim!
+        for ci_seg in range(8):
+            cx_seg = -2.075 + ci_seg * 0.65
+            add_rounded_box(f"BenchCushion_{ti}_{ci_seg}", (cx_seg, by - 0.01, bz + 0.058), (0.62, 0.42, 0.055), m_cushion_navy, radius=0.012)
+            if ci_seg < 7:
+                add_box(f"BenchSeam_{ti}_{ci_seg}", (cx_seg + 0.325, by - 0.01, bz + 0.055), (0.018, 0.42, 0.050), m_seam_dark)
+        add_cyl(f"BenchStitchFront_{ti}", (0.20, by - 0.215, bz + 0.078), 0.008, 5.18, m_stitch_gold, rot=(0, math.pi / 2, 0))
+        add_cyl(f"BenchStitchBack_{ti}",  (0.20, by + 0.195, bz + 0.078), 0.008, 5.18, m_stitch_gold, rot=(0, math.pi / 2, 0))
 
     # 7. Detailed School Jock (#23 Varsity Jersey) & 5 Detailed Roblox Bleacher Fans!
     jock, _, _ = build_detailed_roblox_npc(
@@ -1286,11 +1355,11 @@ def build_school_gymnasium():
     )
 
     crowd_specs = [
-        ("BleacherFan1", (-1.25, 4.35, 0.68),  0.08, (0.88, 0.16, 0.24), (0.98, 0.82, 0.20), (0.14, 0.18, 0.28), (0.14, 0.09, 0.05), (0.94, 0.76, 0.58), "T",    "varsity", (0.14, 0.34, 0.75), True,  "HA HA!"),
-        ("BleacherFan2", (-0.30, 4.35, 0.68),  0.02, (0.14, 0.62, 0.38), (0.98, 0.98, 1.00), (0.18, 0.20, 0.26), (0.88, 0.72, 0.24), (0.88, 0.66, 0.48), "MVP",  "hoodie",  None,               False, "LOL!!"),
-        ("BleacherFan3", ( 0.65, 4.35, 0.68), -0.04, (0.94, 0.58, 0.10), (0.14, 0.20, 0.34), (0.12, 0.14, 0.20), (0.06, 0.06, 0.08), (0.64, 0.42, 0.28), "GO!",  "hoodie",  (0.92, 0.18, 0.26), True,  "BABY!!"),
-        ("BleacherFan4", (-0.78, 4.87, 1.12),  0.05, (0.56, 0.20, 0.84), (0.98, 0.84, 0.22), (0.16, 0.18, 0.26), (0.24, 0.12, 0.06), (0.96, 0.78, 0.62), "H",    "varsity", None,               False, "NO WAY!"),
-        ("BleacherFan5", ( 0.22, 4.87, 1.12), -0.05, (0.14, 0.54, 0.88), (0.98, 0.98, 1.00), (0.18, 0.22, 0.32), (0.84, 0.32, 0.14), (0.86, 0.64, 0.46), "WIN",  "hoodie",  (0.96, 0.76, 0.14), True,  "HAHAHA!"),
+        ("BleacherFan1", (-1.25, 4.35, 0.72),  0.08, (0.88, 0.16, 0.24), (0.98, 0.82, 0.20), (0.14, 0.18, 0.28), (0.14, 0.09, 0.05), (0.94, 0.76, 0.58), "T",    "varsity", (0.14, 0.34, 0.75), True,  "HA HA!"),
+        ("BleacherFan2", (-0.30, 4.35, 0.72),  0.02, (0.14, 0.62, 0.38), (0.98, 0.98, 1.00), (0.18, 0.20, 0.26), (0.88, 0.72, 0.24), (0.88, 0.66, 0.48), "MVP",  "hoodie",  None,               False, "LOL!!"),
+        ("BleacherFan3", ( 0.65, 4.35, 0.72), -0.04, (0.94, 0.58, 0.10), (0.14, 0.20, 0.34), (0.12, 0.14, 0.20), (0.06, 0.06, 0.08), (0.64, 0.42, 0.28), "GO!",  "hoodie",  (0.92, 0.18, 0.26), True,  "BABY!!"),
+        ("BleacherFan4", (-0.78, 4.87, 1.16),  0.05, (0.56, 0.20, 0.84), (0.98, 0.84, 0.22), (0.16, 0.18, 0.26), (0.24, 0.12, 0.06), (0.96, 0.78, 0.62), "H",    "varsity", None,               False, "NO WAY!"),
+        ("BleacherFan5", ( 0.22, 4.87, 1.16), -0.05, (0.14, 0.54, 0.88), (0.98, 0.98, 1.00), (0.18, 0.22, 0.32), (0.84, 0.32, 0.14), (0.86, 0.64, 0.46), "WIN",  "hoodie",  (0.96, 0.76, 0.14), True,  "HAHAHA!"),
     ]
     crowd = []
     laugh_bubbles = []
@@ -1301,23 +1370,33 @@ def build_school_gymnasium():
         )
         crowd.append(fan)
         laugh_bubbles.append(bub)
-        # Fix 8: Crowd bounce/jump loop every 20 frames while laughing across 18.45-20.75s!
+        # Fix 6: Unmistakable crowd laugh bounce loop every 20 frames across 18.45-21.00s (jump + torso lean + arm pump)!
         base_l = tuple(fan.location)
         key_pose_loc_rot(fan, 1, loc=base_l, rot=(0.0, 0.0, crot), interp="CONSTANT")
+        key_pose_loc_rot(al, 1, rot=(0.0, 0.0, 0.0), interp="CONSTANT")
+        key_pose_loc_rot(ar, 1, rot=(0.0, 0.0, 0.0), interp="CONSTANT")
         f_s = sec(18.45) + ci * 2
-        f_e = sec(20.75)
+        f_e = sec(21.00)
         f = f_s
         step = 0
         while f < f_e:
-            tilt = 0.08 * (1 if (step % 2 == 0) else -1)
+            tilt = 0.10 * (1 if (step % 2 == 0) else -1)
             key_pose_loc_rot(fan, f, loc=base_l, rot=(0.0, 0.0, crot), interp="BEZIER")
+            key_pose_loc_rot(al, f, rot=(-0.25, 0.0, 0.0), interp="BEZIER")
+            key_pose_loc_rot(ar, f, rot=(-0.25, 0.0, 0.0), interp="BEZIER")
             if f + 6 <= f_e:
-                key_pose_loc_rot(fan, f + 6, loc=(base_l[0], base_l[1], base_l[2] + 0.22), rot=(-0.10, tilt, crot), interp="BEZIER")
+                key_pose_loc_rot(fan, f + 6, loc=(base_l[0], base_l[1], base_l[2] + 0.34), rot=(-0.15, tilt, crot), interp="BEZIER")
+                key_pose_loc_rot(al, f + 6, rot=(-1.35, -0.30, 0.0), interp="BEZIER")
+                key_pose_loc_rot(ar, f + 6, rot=(-1.35,  0.30, 0.0), interp="BEZIER")
             if f + 12 <= f_e:
                 key_pose_loc_rot(fan, f + 12, loc=base_l, rot=(0.0, 0.0, crot), interp="BEZIER")
+                key_pose_loc_rot(al, f + 12, rot=(-0.25, 0.0, 0.0), interp="BEZIER")
+                key_pose_loc_rot(ar, f + 12, rot=(-0.25, 0.0, 0.0), interp="BEZIER")
             f += 20
             step += 1
         key_pose_loc_rot(fan, f_e, loc=base_l, rot=(0.0, 0.0, crot), interp="CONSTANT")
+        key_pose_loc_rot(al, f_e, rot=(0.0, 0.0, 0.0), interp="CONSTANT")
+        key_pose_loc_rot(ar, f_e, rot=(0.0, 0.0, 0.0), interp="CONSTANT")
 
     # 8. Framed Open Gym EXIT Double Doors (swung outward into the hallway!)
     add_box("GymExitFrameL", (9.20, -1.25, 1.45), (0.24, 0.16, 2.90), m_steel)
@@ -1426,14 +1505,18 @@ def build_gf_extras(gf):
             obj.hide_viewport = True
             obj.hide_render = True
             continue
-        # Catch unnamed thin rectangular phone/purse slabs hanging near her hands/waist!
+        # Hide any extra handheld phone/purse attached to GF's arm pivots or outside torso X-bounds!
+        is_arm_child = any(obj in walk_descendants(gf.pivots[ak]) for ak in ("l_arm", "r_arm") if gf.pivots.get(ak))
         mn, mx = world_bbox(obj)
         if mn.x < 1e8:
             dx, dy, dz = mx.x - mn.x, mx.y - mn.y, mx.z - mn.z
             dims = sorted([dx, dy, dz])
             cz = (mn.z + mx.z) * 0.5
-            # A thin flat slab near waist/hand height (not head/hair/face/shoe)
-            if 0.45 < cz < 1.15 and dims[0] < 0.08 and dims[2] > 0.14 and dims[2] < 0.48:
+            # In hero_gf, arm meshes have X-width ~0.16-0.22 and Z-height ~0.50; any thin rectangular slab (dims[0] < 0.09) is a phone/purse!
+            if is_arm_child and dims[0] < 0.095:
+                obj.hide_viewport = True
+                obj.hide_render = True
+            elif 0.35 < cz < 1.25 and dims[0] < 0.095 and dims[2] > 0.12 and dims[2] < 0.55:
                 obj.hide_viewport = True
                 obj.hide_render = True
 
@@ -1542,8 +1625,8 @@ def build_props_and_fx(hero, brother, gf):
     pa_mic = bpy.data.objects.new("BlackPAMicRoot", None)
     bpy.context.scene.collection.objects.link(pa_mic)
     pa_mic.parent = brother.hand_sockets["r_arm"]
-    pa_mic.location = (0.05, 0.02, -0.04)
-    pa_mic.rotation_euler = (1.15, 0.0, 0.20)
+    pa_mic.location = (0.04, -0.02, -0.03)
+    pa_mic.rotation_euler = (1.62, 0.0, 0.18)
     add_cyl("PAMicHandle", (0, 0, 0.02), 0.034, 0.26, m_mic_blk, parent=pa_mic)
     add_torus("PAMicChromeBand", (0, 0, 0.15), 0.045, 0.010, m_mic_ring, parent=pa_mic)
     add_sphere("PAMicBallGrille", (0, 0, 0.21), 0.068, m_mic_grille, parent=pa_mic)
@@ -1576,7 +1659,7 @@ def build_props_and_fx(hero, brother, gf):
     bib_hand.rotation_euler = (1.35, 0.0, 0.12)
 
     bib_neck = build_baby_bib_mesh("WhiteBibOnHeroNeck", m_bib_pink, m_bib_white, m_bib_gold, parent=hero.root, scale=1.05)
-    bib_neck.location = (0.0, -0.21, 1.08)
+    bib_neck.location = (0.0, -0.20, 0.98)
     bib_neck.rotation_euler = (0.08, 0.0, 0.0)
 
     # 6. Rule 8: Blue Sweat Drop accurately mounted on HERO'S RIGHT TEMPLE (directly on forehead corner, NEVER near wrist!)
@@ -1592,6 +1675,17 @@ def build_props_and_fx(hero, brother, gf):
 
     # 7. GF Extras (90-deg seated legs + embarrassed blush/grimace face + hide stray hip bar)
     gf_seated_legs, gf_emb_face = build_gf_extras(gf)
+
+    # Fix 7: Grounded soft contact shadow discs under players & ball for crisp floor contact!
+    m_contact = make_mat("GroundContactShadow", (0.14, 0.08, 0.03), rough=0.85)
+    for cname, cparent, crad, cz in [
+        ("HeroContactShadow",  hero.root,            0.34, 0.004),
+        ("BroContactShadow",   brother.root,         0.34, 0.004),
+        ("GFContactShadow",    gf.root,              0.30, 0.004),
+        ("BBallContactShadow", basketball_free,      0.16, -0.140),
+    ]:
+        sh = add_cyl(cname, (0.0, 0.0, cz), crad, 0.003, m_contact, verts=24, parent=cparent)
+        sh.scale = (1.0, 0.72, 1.0)
 
     return {
         "basketball": basketball,
@@ -1627,57 +1721,82 @@ def setup_lighting_and_render(cfg):
     sc.view_settings.exposure = 0.04
 
     sc.eevee.taa_render_samples = int(cfg.get("samples", 16))
+    samples_val = int(cfg.get("samples", 64))
+    sc.eevee.taa_render_samples = samples_val
     if hasattr(sc.eevee, "use_gtao"):
         sc.eevee.use_gtao = True
-        sc.eevee.gtao_distance = 0.8
-        sc.eevee.gtao_factor = 1.15
+        sc.eevee.gtao_distance = 0.9
+        sc.eevee.gtao_factor = 1.45
     if hasattr(sc.eevee, "use_shadows"):
         sc.eevee.use_shadows = True
     if hasattr(sc.eevee, "use_soft_shadows"):
         sc.eevee.use_soft_shadows = True
+    # Enable soft EEVEE screen-space reflection on full render (samples >= 16) for glossy wood floor reflections!
     if hasattr(sc.eevee, "use_raytracing"):
-        sc.eevee.use_raytracing = False
+        sc.eevee.use_raytracing = (samples_val >= 16)
     if hasattr(sc.eevee, "use_volumetric_shadows"):
         sc.eevee.use_volumetric_shadows = False
     if hasattr(sc.eevee, "shadow_resolution_scale"):
-        sc.eevee.shadow_resolution_scale = 0.75
+        sc.eevee.shadow_resolution_scale = 1.0
 
-    world = bpy.data.worlds.new("WarmGymWorld")
+    # Color grade: Medium High Contrast + Saturation 1.10 via Compositor Hue/Saturation node
+    sc.use_nodes = True
+    cnt = sc.node_tree
+    cnt.nodes.clear()
+    rl = cnt.nodes.new("CompositorNodeRLayers")
+    hsv = cnt.nodes.new("CompositorNodeHueSat")
+    hsv.inputs["Saturation"].default_value = 1.10
+    comp = cnt.nodes.new("CompositorNodeComposite")
+    cnt.links.new(rl.outputs["Image"], hsv.inputs["Image"])
+    cnt.links.new(hsv.outputs["Image"], comp.inputs["Image"])
+
+    world = bpy.data.worlds.new("XenostWarmGymWorld")
     sc.world = world
     world.use_nodes = True
     bg = world.node_tree.nodes.get("Background")
     if bg:
-        bg.inputs[0].default_value = (1.0, 0.98, 0.95, 1.0)
-        bg.inputs[1].default_value = 0.38
+        bg.inputs[0].default_value = (1.0, 0.97, 0.92, 1.0)
+        bg.inputs[1].default_value = 0.34
 
-    spot_data = bpy.data.lights.new("CourtCenterSpot", type="SPOT")
-    spot_data.energy = 660
-    spot_data.color = (1.0, 0.92, 0.78)
-    spot_data.spot_size = math.radians(56)
-    spot_data.spot_blend = 0.45
-    spot_data.shadow_soft_size = 0.35
-    spot_obj = bpy.data.objects.new("CourtCenterSpot", spot_data)
+    # Warm Key Light from overhead ceiling light panels
+    spot_data = bpy.data.lights.new("CourtWarmKeySpot", type="SPOT")
+    spot_data.energy = 780
+    spot_data.color = (1.0, 0.90, 0.72)
+    spot_data.spot_size = math.radians(58)
+    spot_data.spot_blend = 0.42
+    spot_data.shadow_soft_size = 0.28
+    spot_obj = bpy.data.objects.new("CourtWarmKeySpot", spot_data)
     sc.collection.objects.link(spot_obj)
-    spot_obj.location = (-0.5, 0.0, 6.40)
-    spot_obj.rotation_euler = (0.10, 0.0, 0.0)
+    spot_obj.location = (-0.4, -0.2, 6.80)
+    spot_obj.rotation_euler = (0.12, 0.0, 0.0)
 
-    for li, lx in enumerate((-2.0, 2.5, 7.5)):
-        ldata = bpy.data.lights.new(f"GymBayArea_{li}", type="AREA")
-        ldata.energy = 210
-        ldata.size = 3.4
-        ldata.color = (1.0, 0.96, 0.90)
-        lobj = bpy.data.objects.new(f"GymBayArea_{li}", ldata)
+    for li, lx in enumerate((-2.5, 1.2, 4.9)):
+        ldata = bpy.data.lights.new(f"GymCeilingPanelKey_{li}", type="AREA")
+        ldata.energy = 235
+        ldata.size = 2.6
+        ldata.color = (1.0, 0.93, 0.80)
+        lobj = bpy.data.objects.new(f"GymCeilingPanelKey_{li}", ldata)
         sc.collection.objects.link(lobj)
-        lobj.location = (lx, 0.4, 6.55)
+        lobj.location = (lx, 0.6, 6.85)
 
-    fill_data = bpy.data.lights.new("GymFrontFill", type="AREA")
-    fill_data.energy = 62
-    fill_data.size = 5.0
-    fill_data.color = (1.0, 0.98, 0.95)
-    fill_obj = bpy.data.objects.new("GymFrontFill", fill_data)
-    sc.collection.objects.link(fill_obj)
-    fill_obj.location = (1.5, -4.8, 2.5)
-    fill_obj.rotation_euler = (1.05, 0.0, 0.0)
+    # Cool Side Fill for crisp 3D rim/side separation & strong contact shadows
+    cool_data = bpy.data.lights.new("GymCoolSideFill", type="AREA")
+    cool_data.energy = 135
+    cool_data.size = 5.5
+    cool_data.color = (0.74, 0.86, 1.0)
+    cool_obj = bpy.data.objects.new("GymCoolSideFill", cool_data)
+    sc.collection.objects.link(cool_obj)
+    cool_obj.location = (6.8, -4.6, 2.8)
+    cool_obj.rotation_euler = (1.08, 0.0, 0.65)
+
+    front_fill = bpy.data.lights.new("GymSoftFrontFill", type="AREA")
+    front_fill.energy = 52
+    front_fill.size = 5.0
+    front_fill.color = (0.94, 0.96, 1.0)
+    ff_obj = bpy.data.objects.new("GymSoftFrontFill", front_fill)
+    sc.collection.objects.link(ff_obj)
+    ff_obj.location = (-1.5, -4.8, 2.4)
+    ff_obj.rotation_euler = (1.05, 0.0, -0.25)
 
 
 def build_camera():
@@ -1737,18 +1856,17 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     # =========================================================================
 
     # S01 (0.00 - 2.80s): "I challenged the school jock to a one-on-one basketball game..."
-    # Fix 7: Start WIDER so Hero (x=0.25 -> -0.42) + Jock (#23) are 100% INSIDE frame from frame 1 (zero sliced arms!)
-    hero.pose(sec(0.0), "hold_ball", head_yaw=0.0, snap=False)
-    hero.walk_cycle(sec(0.0), sec(1.35), (0.25, 0.45, 0.0), (-0.42, 0.45, 0.0), rot_z=1.57, keep_arms=True)
-    hero.pose(sec(1.35), "hold_ball", head_yaw=0.0, snap=False)
-    hero.add_idle_alive(sec(1.38), sec(2.78), (-0.42, 0.45, 0.0), 1.57, base_yaw=0.0, period=26)
+    # Fix 1 & Fix 7: Hero angled 3/4 toward Jock & camera (rot_z=0.62) so his FACE is clearly visible at 1-2s!
+    hero.pose(sec(0.0), "hold_ball", head_yaw=-0.22, snap=False)
+    hero.walk_cycle(sec(0.0), sec(1.35), (0.25, 0.45, 0.0), (-0.42, 0.45, 0.0), rot_z=0.62, keep_arms=True)
+    hero.pose(sec(1.35), "hold_ball", head_yaw=-0.22, snap=False)
+    hero.add_idle_alive(sec(1.38), sec(2.78), (-0.42, 0.45, 0.0), 0.62, base_yaw=-0.22, period=26)
 
     # S02 (2.80 - 4.50s): "...to impress my girlfriend on the bleachers,"
-    # Fix 9: Seat GF squarely ON Bleacher Bench 0 (hips/knees 90 degrees, resting on bench at y=3.88, z=-0.34 -> pelvis on z=0.28!)
     set_gf_seated(gf, props["gf_seated_legs"], 1, True)
-    gf.place(sec(0.0), (0.20, 3.88, -0.34), rot_z=0.06)
+    gf.place(sec(0.0), (0.20, 3.88, -0.30), rot_z=0.06)
     gf.pose(sec(0.0), "seated_idle", head_yaw=0.10, snap=False)
-    gf.add_idle_alive(sec(2.80), sec(4.48), (0.20, 3.88, -0.34), 0.06, base_yaw=0.10, period=26)
+    gf.add_idle_alive(sec(2.80), sec(4.48), (0.20, 3.88, -0.30), 0.06, base_yaw=0.10, period=26)
 
     # S03 (4.50 - 5.80s): "and my brother offered to run the"
     brother.place(sec(0.0), (4.35, 3.12, 0.0), rot_z=0.0)
@@ -1757,16 +1875,22 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     brother.pose(sec(4.50), "idle", head_yaw=-0.10)
     brother.add_idle_alive(sec(4.53), sec(5.78), (4.35, 3.10, 0.0), 0.0, base_yaw=-0.10, period=26)
 
-    # S04 (5.80 - 6.65s): "scoreboard." — Fix 6: Cut directly to the Jumbotron SCOREBOARD itself!
+    # S04 (5.80 - 6.65s): "scoreboard." — Cut directly to the Jumbotron SCOREBOARD itself!
 
     # S05 (6.65 - 8.20s): "Right as I jumped for a dunk,"
-    # Fix 5: Hero leaps high toward rim (6.65->7.25s), releases ball -> ball passes cleanly THROUGH hoop rim & net,
-    # bounces TWICE on hardwood court, and STAYS visibly on the court floor for the rest of the scene!
-    hero.place(sec(6.65), (-0.85, 0.45, 0.0), rot_z=1.57, interp="BEZIER")
-    hero.place(sec(7.25), (-1.95, 0.48, 1.32), rot_z=1.57, lean_x=0.18, interp="BEZIER")
-    hero.place(sec(7.90), (-2.15, 0.50, 0.0),  rot_z=1.57, lean_x=0.0,  interp="CONSTANT")
-    hero.pose(sec(6.65), "dunk_jump", head_yaw=0.0)
-    hero.pose(sec(7.90), "idle", head_yaw=0.0, snap=False)
+    # Fix 1: Hero faces 3/4 toward hoop & camera (rot_z=0.45), looks UP AT THE HOOP (head pitch +0.46 rad)
+    # with an EXCITED open-mouth face ("roar"), arms spread wide so arm NEVER covers face, and lands facing camera (rot_z=0.22) at 8s!
+    hero.place(sec(6.65), (-0.85, 0.45, 0.0), rot_z=0.48, lean_x=0.0, interp="BEZIER")
+    hero.place(sec(7.25), (-1.92, 0.48, 1.32), rot_z=0.42, lean_x=-0.14, interp="BEZIER")
+    hero.place(sec(7.90), (-2.05, 0.50, 0.0),  rot_z=0.22, lean_x=0.0,  interp="CONSTANT")
+    hero.pose(sec(6.65), "dunk_jump", head_yaw=-0.25)
+    hp_hero = hero.pivots.get("head")
+    if hp_hero:
+        key_pose_loc_rot(hp_hero, sec(6.65), rot=(0.38, 0.0, -0.25), interp="BEZIER")
+        key_pose_loc_rot(hp_hero, sec(7.25), rot=(0.48, 0.0, -0.22), interp="BEZIER")
+        key_pose_loc_rot(hp_hero, sec(7.90), rot=(0.0,  0.0, -0.15), interp="CONSTANT")
+    hero.pose(sec(7.90), "idle", head_yaw=-0.15, snap=False)
+    hero.add_idle_alive(sec(7.92), sec(8.18), (-2.05, 0.50, 0.0), 0.22, base_yaw=-0.15, period=20)
 
     # Swap from hand ball -> free physics-arc ball right at peak dunk (7.25s)
     set_hierarchy_hidden(props["basketball"], sec(7.25) - 1, False)
@@ -1844,64 +1968,78 @@ def animate_episode(hero, brother, gf, world_objs, props, cam_rig, cam, cdata, t
     pv_bl = brother.pivots.get("l_arm")
     pv_br = brother.pivots.get("r_arm")
     if pv_bl:
-        # Lift Giant Juice Box on word "JUICE" (16.95s) and KEEP holding it visibly (never disappears!)
+        # Lift Giant Juice Box on word "JUICE" (16.95s) and KEEP holding it in LEFT hand through 20.0s!
         key_pose_loc_rot(pv_bl, sec(16.80), rot=(-1.32, 0.14, 0.0), interp="BEZIER")
         key_pose_loc_rot(pv_bl, sec(17.05), rot=(-1.58, 0.16, 0.0), interp="BEZIER")
         key_pose_loc_rot(pv_bl, sec(17.50), rot=(-1.32, 0.14, 0.0), interp="BEZIER")
-        key_pose_loc_rot(pv_bl, sec(18.42), rot=(-1.28, 0.14, 0.0), interp="CONSTANT")
+        key_pose_loc_rot(pv_bl, sec(19.95), rot=(-1.28, 0.14, 0.0), interp="CONSTANT")
+        key_pose_loc_rot(pv_bl, sec(20.15), rot=(0.0, 0.0, 0.0), interp="CONSTANT")
     if pv_br:
-        # Lift White Bib toward Hero on "BIB!" (17.75s), then drop empty RIGHT hand cleanly to IDLE (0, 0, 0) at 18.05s (Fix 10)!
+        # Lift White Bib toward Hero on "BIB!" (17.75s), then drop empty RIGHT hand cleanly to IDLE (0, 0, 0) at 18.05s!
         key_pose_loc_rot(pv_br, sec(17.45), rot=(-1.35, 0.16, 0.0), interp="BEZIER")
         key_pose_loc_rot(pv_br, sec(17.78), rot=(-1.50, 0.42, 0.0), interp="BEZIER")
         key_pose_loc_rot(pv_br, sec(18.08), rot=(0.0, 0.0, 0.0), interp="BEZIER")
         key_pose_loc_rot(pv_br, sec(18.42), rot=(0.0, 0.0, 0.0), interp="CONSTANT")
     brother.add_idle_alive(sec(15.78), sec(18.42), (0.38, 0.45, 0.0), 0.16, base_yaw=0.0, period=24)
 
+    # Fix 4: At 18.45s Brother returns to the Scorekeeper desk STILL holding the Giant Juice Box until 20.0s,
+    # then at 20.0s places the Juice Box cleanly ON TOP of the Scorekeeper desk (z=1.14 -> world z=0.90 tabletop + 0.24)!
+    brother.place(sec(18.45), (4.35, 3.10, 0.0), rot_z=0.0, interp="CONSTANT")
+    key_pose_loc_rot(props["juice_box"], sec(19.96), loc=(-0.06, 0.02, -0.06), rot=(1.32, 0.0, -0.14), interp="CONSTANT")
+    # Convert world desk spot (4.10, 2.48, 1.14) into brother.hand_sockets["l_arm"] local coords when brother is at (4.35, 3.10, 0.0) & l_arm=(0,0,0):
+    # At brother=(4.35, 3.10, 0.0), l_arm socket world is approx (4.35 + 0.35, 3.10 - 0.04, 0.90), so local (-0.60, -0.58, 0.24) lands squarely on the desk!
+    bpy.context.view_layer.update()
+    brother.root.location = (4.35, 3.10, 0.0)
+    brother.root.rotation_euler = (0.0, 0.0, 0.0)
+    if pv_bl:
+        pv_bl.rotation_euler = (0.0, 0.0, 0.0)
+    bpy.context.view_layer.update()
+    sock_l = brother.hand_sockets["l_arm"]
+    desk_local = sock_l.matrix_world.inverted() @ Vector((4.10, 2.48, 1.14))
+    key_pose_loc_rot(props["juice_box"], sec(20.00), loc=desk_local, rot=(0.0, 0.0, 0.22), interp="CONSTANT")
+
     # S10 (18.45 - 20.75s): "The entire bleachers burst out laughing!"
-    # Fix 8 & Fix 9: Move Hero & Brother completely off-camera so zero hair peeks into bottom corner;
-    # GF stays SEATED ON bleacher bench with EMBARRASSED blush/grimace face while all 5 fans bounce every 20 frames!
     hero.place(sec(18.45), (-3.60, 0.45, 0.0), rot_z=0.0)
-    brother.place(sec(18.45), (14.00, 3.00, 0.0), rot_z=0.0)
-    gf.place(sec(18.45), (0.20, 3.88, -0.34), rot_z=0.06)
+    gf.place(sec(18.45), (0.20, 3.88, -0.30), rot_z=0.06)
     gf.pose(sec(18.45), "seated_idle", head_yaw=0.0)
-    gf.add_idle_alive(sec(18.48), sec(20.72), (0.20, 3.88, -0.34), 0.06, base_yaw=0.0, period=24)
-    pop_visible(props["gf_emb_face"], sec(18.45), frame_off=sec(22.20), target_scale=(1, 1, 1))
+    gf.add_idle_alive(sec(18.48), sec(20.72), (0.20, 3.88, -0.30), 0.06, base_yaw=0.0, period=24)
+    pop_visible(props["gf_emb_face"], sec(18.45), frame_off=sec(22.25), target_scale=(1, 1, 1))
 
     for bi, lb in enumerate(world_objs["laugh_bubbles"]):
         pop_visible(lb, sec(18.50) + bi * 2, frame_off=sec(20.75), target_scale=(1, 1, 1))
 
-    # S11 (20.75 - 22.20s): "My girlfriend covered her face..."
-    # Fix 1 (CRITICAL — ZERO BLACK SCREEN!):
-    # Brother is at x=14.0, Hero is at x=-3.6 -> 100% CLEAR sightline from camera (0.20, 0.70, 1.32) to GF (0.20, 2.75, 0.0)!
-    # GF stands cleanly (standing legs restored!), shows EMBARRASSED blush/grimace face, physically raises BOTH HANDS
-    # to COVER HER FACE on "covered her face" (21.05s->21.48s), holds briefly, then turns right to leave (21.82->22.18s)!
+    # S11 (20.75 - 22.25s): "My girlfriend covered her face..."
+    # Fix 5:
+    # - On word "MY" (20.90s, f628): BOTH hands go UP OVER HER EYES!
+    # - On word "FACE" (21.93s, f659): she turns away (rot_z -> 1.48) with hands STILL at her face!
     set_gf_seated(gf, props["gf_seated_legs"], sec(20.75), False)
     gf.place(sec(20.75), (0.20, 2.75, 0.0), rot_z=0.04, interp="CONSTANT")
     gf.pose(sec(20.75), "idle", head_yaw=0.0, snap=True)
-    # Smoothly lift BOTH hands up to cover her embarrassed face!
-    gf.pose(sec(21.05), "idle", head_yaw=0.0, snap=False)
-    gf.pose(sec(21.42), "hands_face", head_yaw=0.0, snap=False)
-    gf.add_idle_alive(sec(21.45), sec(21.82), (0.20, 2.75, 0.0), 0.04, base_yaw=0.0, period=20)
-    # Turn right toward gym EXIT before cut!
-    key_pose_loc_rot(gf.root, sec(21.83), loc=(0.20, 2.75, 0.0), rot=(0.0, 0.0, 0.04), interp="BEZIER")
-    key_pose_loc_rot(gf.root, sec(22.18), loc=(0.45, 2.75, 0.0), rot=(0.0, 0.0, 1.48), interp="CONSTANT")
+    # Word "MY" = 20.90s -> hands go straight UP OVER HER EYES (20.88s -> 21.12s) and stay over her face!
+    gf.pose(sec(20.88), "idle", head_yaw=0.0, snap=False)
+    gf.pose(sec(21.12), "hands_face", head_yaw=0.0, snap=False)
+    # Word "FACE" = 21.93s -> turns away toward gym EXIT (21.90s -> 22.22s) with hands STILL covering face!
+    key_pose_loc_rot(gf.root, sec(21.90), loc=(0.20, 2.75, 0.0), rot=(0.0, 0.0, 0.04), interp="BEZIER")
+    key_pose_loc_rot(gf.root, sec(22.22), loc=(0.45, 2.75, 0.0), rot=(0.0, 0.0, 1.48), interp="CONSTANT")
 
-    # S12 (22.20 - 23.50s): "...and walked out of the gym."
-    # Calibrated zero-foot-slide walk cycle timed so GF is stepping right through the open EXIT door at 23.48s (zero empty door!)
-    gf.walk_cycle(sec(22.20), sec(23.48), (6.90, -0.30, 0.0), (9.45, -0.30, 0.0), rot_z=1.57, keep_arms=False)
+    # S12 (22.25 - 23.50s): "...and walked out of the gym."
+    # On word "GYM." she walks out through the open EXIT doorway!
+    gf.walk_cycle(sec(22.25), sec(23.48), (6.90, -0.30, 0.0), (9.45, -0.30, 0.0), rot_z=1.57, keep_arms=False)
 
     # S13 (23.50 - 25.03s): "Comment what you'd do!"
-    # Hero alone on court wearing WHITE BIB (with pink "BABY" text), sad face, temple sweat drop, full arms inside frame!
+    # Move Jock cleanly out to x=-2.45 so Hero is 100% alone on court with zero sliced Jock arm on left edge!
+    key_pose_loc_rot(world_objs["jock"], sec(23.50), loc=(-2.45, 0.45, 0.0), interp="CONSTANT")
     hero.place(sec(23.50), (-0.40, 0.45, 0.0), rot_z=0.0)
     hero.pose(sec(23.50), "shrug", head_yaw=0.0)
     hero.add_idle_alive(sec(23.53), sec(25.03), (-0.40, 0.45, 0.0), 0.0, base_yaw=0.0, period=26)
 
     # =========================================================================
-    # M4: FACE LOCK (Brother locks open-mouth "roar" across entire 8.20-12.25s yell!)
+    # M4: FACE LOCK (Hero excited "roar" on dunk 7-8s; Brother open-mouth "roar" 8.20-12.25s!)
     # =========================================================================
     hero.set_faces([
         (sec(0.0),   "smug"),
-        (sec(6.65),  "smile"),
+        (sec(6.65),  "roar"),
+        (sec(7.90),  "smile"),
         (sec(12.25), "horror"),
         (sec(23.50), "sad"),
     ])
