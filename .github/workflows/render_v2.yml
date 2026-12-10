@@ -101,14 +101,14 @@ jobs:
         run: |
           update_ok=0
           for i in 1 2 3; do
-            if sudo apt-get -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update --fix-missing; then update_ok=1; break; fi
+            sudo apt-get update --fix-missing -o APT::Update::Error-Mode=any && { update_ok=1; break; }
             if [ "$i" -lt 3 ]; then sleep 5; fi
           done
           if [ "$update_ok" -ne 1 ]; then echo "apt-get update failed after 3 attempts" >&2; exit 1; fi
           packages=(libegl1 libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb xauth fonts-dejavu-core)
-          if ! sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 "${packages[@]}"; then
+          if ! sudo apt-get install -y --no-install-recommends "${packages[@]}"; then
             sleep 5
-            sudo apt-get install -y --no-install-recommends -o Acquire::Retries=3 "${packages[@]}"
+            sudo apt-get install -y --no-install-recommends "${packages[@]}"
           fi
       - name: Render frame range
         env:
