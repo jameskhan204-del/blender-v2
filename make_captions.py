@@ -10,26 +10,23 @@ def ass_time(t):
         cs = 99
     return f"{h}:{m:02d}:{s:02d}.{cs:02d}"
 
-# Anchored directly to ep6_audio.mp3 (25.31s) exact silencedetect beats
 SEGMENTS = [
-    (0.02,  0.94, "I took my girlfriend"),
-    (1.08,  2.78, "to the fancy shopping mall for our anniversary,"),
-    (3.04,  5.52, "and my brother begged to plan a romantic surprise."),
-    (6.02,  6.42, "Suddenly,"),
-    (6.62,  9.78, "he jumped on the food court table with a giant megaphone and screamed,"),
-    (10.22, 10.76, "Everyone,"),
-    (11.04, 12.88, "my bro still needs a nightlight!"),
-    (13.30, 16.62, "Then he pulled out a giant diaper and a sparkly pink pacifier,"),
-    (16.80, 17.12, "yelling,"),
-    (17.30, 18.42, "Who's a big baby?!"),
-    (18.86, 20.78, "The whole mall started laughing and recording!"),
-    (21.10, 23.68, "My girlfriend dropped her milkshake and sprinted out the exit."),
-    (24.10, 25.10, "Comment what you'd do!"),
+    (0.02,  4.27, "I challenged the school jock to a one-on-one basketball game to impress my girlfriend on the bleachers,"),
+    (4.56,  6.25, "and my brother offered to run the scoreboard."),
+    (6.72,  7.83, "Right as I jumped for a dunk,"),
+    (8.10,  9.37, "he hit the PA mic and yelled,"),
+    (9.71,  10.08, "Look out,"),
+    (10.37, 11.97, "Mommy's little champ needs his nap!"),
+    (12.32, 14.56, "Then the jumbotron flashed BABY BALLER,"),
+    (14.90, 18.09, "and he sprinted onto the court with a giant juice box and a pink bib!"),
+    (18.56, 20.41, "The entire bleachers burst out laughing!"),
+    (20.90, 23.06, "My girlfriend covered her face and walked out of the gym."),
+    (23.58, 24.48, "Comment what you'd do!"),
 ]
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("--duration", type=float, default=25.31)
+    p.add_argument("--duration", type=float, default=25.03)
     p.add_argument("--text", type=str, default="")
     p.add_argument("--width", type=int, default=720)
     p.add_argument("--out", type=str, required=True)
@@ -52,10 +49,10 @@ Style: Accent,DejaVu Sans,88,&H001FDCFF,&H0000FFFF,&H00000000,&H90000000,-1,0,0,
 Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text
 """
     hot_words = {
-        "FANCY", "SHOPPING", "MALL", "ANNIVERSARY", "ROMANTIC", "SURPRISE",
-        "JUMPED", "TABLE", "GIANT", "MEGAPHONE", "SCREAMED", "EVERYONE",
-        "NIGHTLIGHT", "DIAPER", "SPARKLY", "PINK", "PACIFIER", "BIG", "BABY",
-        "LAUGHING", "RECORDING", "DROPPED", "MILKSHAKE", "SPRINTED", "EXIT"
+        "SCHOOL", "JOCK", "BASKETBALL", "GIRLFRIEND", "BLEACHERS", "BROTHER",
+        "SCOREBOARD", "JUMPED", "DUNK", "MIC", "YELLED", "MOMMYS", "LITTLE",
+        "CHAMP", "NAP", "JUMBOTRON", "FLASHED", "BABY", "BALLER", "SPRINTED",
+        "COURT", "GIANT", "JUICE", "BOX", "PINK", "BIB", "LAUGHING", "WALKED", "GYM"
     }
     lines = [header]
     for s0, s1, seg_text in SEGMENTS:

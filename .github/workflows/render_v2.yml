@@ -47,7 +47,7 @@ jobs:
           from pathlib import Path
           cfg=json.loads(Path('config.json').read_text())
           audio=cfg['audio_path']
-          if audio != 'audio/ep6_audio.mp3': raise ValueError('Expected Episode 6 audio')
+          if audio != 'audio/ep7_audio.mp3': raise ValueError('Expected Episode 7 audio')
           if not Path(audio).is_file(): raise FileNotFoundError(audio)
           duration=subprocess.check_output(['ffprobe','-v','error','-show_entries','format=duration','-of','default=noprint_wrappers=1:nokey=1',audio],text=True).strip()
           seconds=decimal.Decimal(duration)
@@ -58,13 +58,13 @@ jobs:
           if mode == 'preview':
               output=subprocess.check_output(['python3','shot_plan.py',str(total)],text=True)
               positions=[int(line) for line in output.splitlines()]
-              if positions != [46,136,214,292,345,445,535,595,622,650,694,740]: raise ValueError('Expected the 12 Episode 6 v5 preview frames')
+              if positions != [40,106,162,218,265,326,405,495,585,645,682,728]: raise ValueError('Expected the 12 Episode 7 preview frames')
               pieces=[]
               for i in range(8):
                   frames=positions[i::8]
                   pieces.append({'index':i,'start':min(frames),'end':max(frames),'frames':','.join(map(str,frames))})
           elif mode == 'animatic':
-              if total != 760: raise ValueError(f'Expected 760 frames for Episode 6 animatic, got {total}')
+              if total != 751: raise ValueError(f'Expected 751 frames for Episode 7 animatic, got {total}')
               pieces=[{'index':i,'start':i*total//20+1,'end':(i+1)*total//20,'frames':''} for i in range(20)]
           elif mode == 'full':
               pieces=[{'index':i,'start':i*total//20+1,'end':(i+1)*total//20,'frames':''} for i in range(20)]
@@ -121,8 +121,8 @@ jobs:
           "$BLENDER_PY" -m pip install pillow
           CONFIG=config.json
           if [ "$MODE" = animatic ]; then
-            python3 -c 'import json; c=json.load(open("config.json")); c.update(width=360,height=640,output_width=360,output_height=640,fps=30); json.dump(c,open("/tmp/ep6-animatic-config.json","w"))'
-            CONFIG=/tmp/ep6-animatic-config.json
+            python3 -c 'import json; c=json.load(open("config.json")); c.update(width=360,height=640,output_width=360,output_height=640,fps=30); json.dump(c,open("/tmp/ep7-animatic-config.json","w"))'
+            CONFIG=/tmp/ep7-animatic-config.json
           fi
           LIBGL_ALWAYS_SOFTWARE=1 GALLIUM_DRIVER=llvmpipe xvfb-run -a ./blender-4.2.3-linux-x64/blender --background --python-exit-code 1 --python scene.py -- --start-frame "$START" --end-frame "$END" --frame-list "$FRAME_LIST" --out-dir png --config "$CONFIG"
       - uses: actions/upload-artifact@v4
@@ -174,13 +174,13 @@ jobs:
               draw.rounded_rectangle((10,10,10+w+24,10+ht+20),radius=12,fill='#17191f')
               draw.text((22,18-bounds[1]),shot_id,font=font,fill='white')
               sheet.paste(tile,((index%4)*tile_w,(index//4)*tile_h))
-          sheet.save('ep6_preview_sheet.png',optimize=True)
+          sheet.save('ep7_preview_sheet.png',optimize=True)
           print('Built complete 1440x2560 sheet with',len(shots),'tiles')
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: preview_sheet
-          path: ep6_preview_sheet.png
+          name: ep7_preview_sheet.png
+          path: ep7_preview_sheet.png
           if-no-files-found: error
           retention-days: 7
   animatic:
@@ -237,12 +237,12 @@ jobs:
           DURATION: ${{ needs.plan.outputs.duration }}
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
         run: |
-          test "$TOTAL_FRAMES" -eq 760
-          test -f audio/ep6_audio.mp3
+          test "$TOTAL_FRAMES" -eq 751
+          test -f audio/ep7_audio.mp3
           dimensions=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=p=0:s=x /tmp/animatic-frames/000001.png)
           test "$dimensions" = 360x640
           # Render the 30 fps source timeline at half resolution, then sample to 12 fps without changing audio timing.
-          ffmpeg -hide_banner -loglevel error -y -framerate 30 -start_number 1 -i '/tmp/animatic-frames/%06d.png' -i audio/ep6_audio.mp3 -vf 'fps=12,ass=/tmp/animatic-captions.ass' -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -t "$DURATION" -movflags +faststart ep_animatic.mp4
+          ffmpeg -hide_banner -loglevel error -y -framerate 30 -start_number 1 -i '/tmp/animatic-frames/%06d.png' -i audio/ep7_audio.mp3 -vf 'fps=12,ass=/tmp/animatic-captions.ass' -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -t "$DURATION" -movflags +faststart ep_animatic.mp4
           ffprobe -v error -select_streams v:0 -show_entries stream=width,height,r_frame_rate -of default=noprint_wrappers=1 ep_animatic.mp4
       - uses: actions/upload-artifact@v4
         with:
@@ -321,10 +321,10 @@ jobs:
           OUT_H=1280
           AUDIO=$(python3 -c "import json; print(json.load(open('config.json'))['audio_path'])")
           test "$FPS" -eq 30 && test "$OUT_W" -eq 720 && test "$OUT_H" -eq 1280 && test -f "$AUDIO"
-          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_06.mp4
+          ffmpeg -hide_banner -loglevel error -y -framerate "$FPS" -start_number 1 -i '/tmp/all_frames/%06d.png' -i "$AUDIO" -frames:v "$TOTAL_FRAMES" -vf "ass=/tmp/captions.ass" -map 0:v:0 -map 1:a:0 -c:v libx264 -pix_fmt yuv420p -c:a aac -b:a 192k -shortest -movflags +faststart episode_07.mp4
       - uses: actions/upload-artifact@v4
         with:
-          name: episode_06.mp4
-          path: episode_06.mp4
+          name: episode_07.mp4
+          path: episode_07.mp4
           if-no-files-found: error
           retention-days: 7
