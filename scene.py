@@ -342,8 +342,8 @@ def attach_sunglasses_to_actor(actor):
     add_box("ShadeArmR", (0.18, 0.12, 0.01), (0.025, 0.24, 0.028), m_frame, parent=shades_root)
 
 
-def clean_narrator_no_cap(narrator):
-    """Remove Donkey Cap from the narrator (boyfriend) model and give him clean dark hair (NO teal tie/mint headband!)."""
+def style_narrator_main_hero(narrator):
+    """Fix 3: Upgrade Narrator from grey dummy to Main Hero — warm skin, sculpted spiky dark-brown hair, and bold detailed faces!"""
     bpy.context.view_layer.update()
     face_objs = set()
     for fv in narrator.face_map.values():
@@ -352,9 +352,14 @@ def clean_narrator_no_cap(narrator):
         elif fv is not None:
             face_objs.add(fv)
 
+    # 1. Remove Donkey Cap & hide faint default dummy face decals (we replace with crisp custom Hero faces!)
     cap_keywords = ("cap", "hat", "brim", "visor", "donkey", "bill", "badge", "logo")
     for obj in walk_descendants(narrator.root):
-        if obj.type != "MESH" or obj in face_objs:
+        if obj.type != "MESH":
+            continue
+        if obj in face_objs:
+            obj.hide_viewport = True
+            obj.hide_render = True
             continue
         nm = obj.name.lower()
         is_cap = any(k in nm for k in cap_keywords)
@@ -367,14 +372,138 @@ def clean_narrator_no_cap(narrator):
             obj.hide_viewport = True
             obj.hide_render = True
 
-    m_hair = make_mat("NarratorDarkHair", (0.10, 0.08, 0.07), rough=0.45)
+    # 2. Give Narrator's head & hands warm natural skin tone (NO grey dummy skin!)
+    m_skin = make_mat("NarratorWarmSkin", (0.94, 0.72, 0.54), rough=0.42)
     hp = narrator.pivots.get("head")
     if hp is not None:
-        h_mn, h_mx = world_bbox(hp)
-        if h_mn.x < 1e8:
-            hair_w = Vector(((h_mn.x + h_mx.x) * 0.5, (h_mn.y + h_mx.y) * 0.5 + 0.01, h_mx.z - 0.04))
-            loc_h = hp.matrix_world.inverted() @ hair_w
-            add_box("NarratorCleanHair", loc_h, (0.44, 0.44, 0.13), m_hair, parent=hp)
+        for obj in walk_descendants(hp):
+            if obj.type == "MESH" and not obj.hide_render:
+                obj.data.materials.clear()
+                obj.data.materials.append(m_skin)
+
+        # Measure actual visible head box (excluding hidden cap!)
+        bpy.context.view_layer.update()
+        head_meshes = [o for o in walk_descendants(hp) if o.type == "MESH" and not o.hide_render]
+        if head_meshes:
+            mn = Vector((1e9, 1e9, 1e9))
+            mx = Vector((-1e9, -1e9, -1e9))
+            for m in head_meshes:
+                for v in m.bound_box:
+                    wv = m.matrix_world @ Vector(v)
+                    mn.x, mn.y, mn.z = min(mn.x, wv.x), min(mn.y, wv.y), min(mn.z, wv.z)
+                    mx.x, mx.y, mx.z = max(mx.x, wv.x), max(mx.y, wv.y), max(mx.z, wv.z)
+            h_cx = (mn.x + mx.x) * 0.5
+            h_cy = (mn.y + mx.y) * 0.5
+            h_cz = (mn.z + mx.z) * 0.5
+            h_w = max(0.32, mx.x - mn.x)
+            h_d = max(0.32, mx.y - mn.y)
+            h_h = max(0.32, mx.z - mn.z)
+            front_y = mn.y - 0.008
+            top_z = mx.z
+        else:
+            h_cx, h_cy, h_cz, h_w, h_d, h_h, front_y, top_z = 0.0, 0.0, 1.48, 0.38, 0.36, 0.38, -0.19, 1.67
+
+        # 3. Sculpted Spiky Dark-Brown/Espresso Hair (distinct from Brother's Red Hair, zero flat slab!)
+        m_hair = make_mat("NarratorSpikyBrownHair", (0.14, 0.08, 0.05), rough=0.45)
+        m_hair_hi = make_mat("NarratorHairHighlight", (0.22, 0.13, 0.08), rough=0.42)
+
+        hair_root = bpy.data.objects.new("NarratorHairRoot", None)
+        bpy.context.scene.collection.objects.link(hair_root)
+        hair_root.parent = hp
+        hair_root.location = hp.matrix_world.inverted() @ Vector((h_cx, h_cy, top_z))
+
+        # Fitted rounded hair dome + back & side hair panels
+        add_sphere("HairDome", (0, 0.01, -0.02), h_w * 0.56, m_hair, scale=(1.04, 1.06, 0.52), parent=hair_root)
+        add_box("HairBack", (0, h_d * 0.44, -h_h * 0.42), (h_w * 1.04, 0.09, h_h * 0.84), m_hair, parent=hair_root)
+        add_box("HairSideL", (-h_w * 0.50, 0.04, -h_h * 0.28), (0.07, h_d * 0.72, h_h * 0.54), m_hair, parent=hair_root)
+        add_box("HairSideR", (h_w * 0.50, 0.04, -h_h * 0.28), (0.07, h_d * 0.72, h_h * 0.54), m_hair, parent=hair_root)
+
+        # Layered anime/Roblox spiky hair tufts across top & forehead!
+        spikes = [
+            (-0.14, -0.15,  0.03, (0.45,  0.35,  0.20), 0.075, 0.22, m_hair_hi),
+            (-0.04, -0.17,  0.05, (0.52,  0.10,  0.05), 0.082, 0.24, m_hair),
+            ( 0.07, -0.16,  0.04, (0.48, -0.20, -0.10), 0.078, 0.23, m_hair_hi),
+            ( 0.16, -0.13,  0.02, (0.40, -0.45, -0.25), 0.070, 0.20, m_hair),
+            (-0.12,  0.00,  0.10, (-0.10,  0.42, 0.0),  0.085, 0.24, m_hair),
+            ( 0.00, -0.02,  0.13, ( 0.12,  0.05, 0.0),  0.095, 0.26, m_hair_hi),
+            ( 0.12,  0.00,  0.10, (-0.10, -0.42, 0.0),  0.085, 0.24, m_hair),
+            (-0.08,  0.12,  0.08, (-0.42,  0.25, 0.0),  0.080, 0.22, m_hair),
+            ( 0.08,  0.12,  0.08, (-0.42, -0.25, 0.0),  0.080, 0.22, m_hair_hi),
+        ]
+        for si, (sx, sy, sz, srot, srad, sdep, smat) in enumerate(spikes):
+            add_cone(f"NarratorSpike_{si}", (sx, sy, sz), srad, 0.008, sdep, smat, rot=srot, verts=10, parent=hair_root)
+
+        # 4. Crisp Bold Custom 3D Hero Faces (smile, smug, shocked, horror, sad) mounted right on his face!
+        m_eye_w = make_mat("HeroEyeWhite", (0.99, 0.99, 1.0), rough=0.18, emit=0.10)
+        m_eye_b = make_mat("HeroEyeBlack", (0.02, 0.02, 0.03), rough=0.15)
+        m_brow = make_mat("HeroBrowBrown", (0.12, 0.06, 0.04), rough=0.35)
+        m_mouth_dark = make_mat("HeroMouthDark", (0.14, 0.03, 0.05), rough=0.35)
+        m_tongue = make_mat("HeroTonguePink", (0.88, 0.26, 0.34), rough=0.35)
+
+        face_anchor = bpy.data.objects.new("NarratorFaceAnchor", None)
+        bpy.context.scene.collection.objects.link(face_anchor)
+        face_anchor.parent = hp
+        face_anchor.location = hp.matrix_world.inverted() @ Vector((h_cx, front_y, h_cz))
+
+        new_face_map = {}
+
+        def make_face_group(fname):
+            fg = bpy.data.objects.new(f"NarratorFace_{fname}", None)
+            bpy.context.scene.collection.objects.link(fg)
+            fg.parent = face_anchor
+            fg.location = (0, 0, 0)
+            new_face_map[fname] = fg
+            return fg
+
+        # SMILE (S01)
+        fg = make_face_group("smile")
+        for sx in (-0.082, 0.082):
+            add_sphere(f"SmEyeW_{sx}", (sx, 0.0, 0.035), 0.042, m_eye_w, scale=(0.95, 0.30, 1.15), parent=fg)
+            add_sphere(f"SmPupil_{sx}", (sx, -0.012, 0.035), 0.025, m_eye_b, scale=(0.95, 0.35, 1.15), parent=fg)
+            add_box(f"SmBrow_{sx}", (sx, -0.008, 0.095), (0.085, 0.018, 0.022), m_brow, parent=fg)
+        add_box("SmMouth", (0, -0.008, -0.068), (0.13, 0.018, 0.048), m_mouth_dark, parent=fg)
+        add_box("SmTeeth", (0, -0.014, -0.052), (0.11, 0.012, 0.020), m_eye_w, parent=fg)
+
+        # SMUG (S02)
+        fg = make_face_group("smug")
+        for sx in (-0.082, 0.082):
+            add_sphere(f"SgEyeW_{sx}", (sx, 0.0, 0.032), 0.040, m_eye_w, scale=(1.0, 0.30, 0.90), parent=fg)
+            add_sphere(f"SgPupil_{sx}", (sx + 0.008, -0.012, 0.030), 0.024, m_eye_b, scale=(1.0, 0.35, 0.95), parent=fg)
+        add_box("SgBrowL", (-0.082, -0.008, 0.098), (0.088, 0.018, 0.022), m_brow, rot=(0, 0.16, 0), parent=fg)
+        add_box("SgBrowR", ( 0.082, -0.008, 0.088), (0.088, 0.018, 0.022), m_brow, rot=(0, -0.10, 0), parent=fg)
+        add_box("SgMouth", (0.012, -0.008, -0.068), (0.12, 0.018, 0.026), m_eye_b, rot=(0, -0.14, 0), parent=fg)
+
+        # SHOCKED (S03-S06) — Wide white eyes, tiny pupils, raised brows, open O mouth!
+        fg = make_face_group("shocked")
+        for sx in (-0.085, 0.085):
+            add_sphere(f"ShEyeW_{sx}", (sx, 0.0, 0.038), 0.052, m_eye_w, scale=(1.0, 0.32, 1.20), parent=fg)
+            add_sphere(f"ShPupil_{sx}", (sx, -0.015, 0.038), 0.018, m_eye_b, scale=(1.0, 0.35, 1.0), parent=fg)
+            add_box(f"ShBrow_{sx}", (sx, -0.008, 0.118), (0.090, 0.018, 0.022), m_brow, rot=(0, 0.22 if sx < 0 else -0.22, 0), parent=fg)
+        add_sphere("ShMouth", (0, -0.008, -0.072), 0.055, m_mouth_dark, scale=(0.95, 0.35, 1.25), parent=fg)
+        add_sphere("ShTongue", (0, -0.014, -0.102), 0.032, m_tongue, scale=(1.0, 0.30, 0.65), parent=fg)
+
+        # HORROR (S07) — Extra-wide panicked eyes, steep worried brows, grimacing wide open mouth!
+        fg = make_face_group("horror")
+        for sx in (-0.086, 0.086):
+            add_sphere(f"HoEyeW_{sx}", (sx, 0.0, 0.038), 0.056, m_eye_w, scale=(1.05, 0.32, 1.25), parent=fg)
+            add_sphere(f"HoPupil_{sx}", (sx, -0.016, 0.036), 0.015, m_eye_b, scale=(1.0, 0.35, 1.0), parent=fg)
+            add_box(f"HoBrow_{sx}", (sx, -0.008, 0.116), (0.092, 0.018, 0.024), m_brow, rot=(0, 0.32 if sx < 0 else -0.32, 0), parent=fg)
+        add_box("HoMouth", (0, -0.008, -0.075), (0.145, 0.020, 0.075), m_mouth_dark, parent=fg)
+        add_box("HoTeethTop", (0, -0.015, -0.048), (0.130, 0.012, 0.018), m_eye_w, parent=fg)
+        add_box("HoTeethBot", (0, -0.015, -0.100), (0.130, 0.012, 0.018), m_eye_w, parent=fg)
+
+        # SAD / CRINGE (S11) — Furrowed mortified brows + downturned frown
+        fg = make_face_group("sad")
+        for sx in (-0.084, 0.084):
+            add_sphere(f"SdEyeW_{sx}", (sx, 0.0, 0.035), 0.046, m_eye_w, scale=(1.0, 0.30, 1.10), parent=fg)
+            add_sphere(f"SdPupil_{sx}", (sx, -0.014, 0.030), 0.024, m_eye_b, scale=(1.0, 0.35, 1.05), parent=fg)
+            add_box(f"SdBrow_{sx}", (sx, -0.008, 0.104), (0.092, 0.018, 0.024), m_brow, rot=(0, 0.28 if sx < 0 else -0.28, 0), parent=fg)
+        add_box("SdMouth", (0, -0.008, -0.074), (0.115, 0.018, 0.026), m_eye_b, parent=fg)
+        add_box("SdMouthL", (-0.062, -0.008, -0.086), (0.032, 0.018, 0.022), m_eye_b, rot=(0, 0.45, 0), parent=fg)
+        add_box("SdMouthR", ( 0.062, -0.008, -0.086), (0.032, 0.018, 0.022), m_eye_b, rot=(0, -0.45, 0), parent=fg)
+
+        # Replace narrator.face_map with our custom high-detail Hero face groups!
+        narrator.face_map = {k: [v] + walk_descendants(v) for k, v in new_face_map.items()}
 
 
 class ActorRig:
@@ -838,34 +967,43 @@ def build_props_and_fx(narrator, table_brother, gf):
         sr = add_torus(f"MegaSoundRing_{ri}", (0.0, 0.05, 2.35), 0.26, 0.030, rmat, rot=(math.pi / 2, 0, 0))
         sound_rings.append(sr)
 
-    # 3. Fix 2: LARGE WHITE DIAPER (boxy diaper shape, blue waistband & tabs, gold safety pins) in RED-HAIRED BROTHER's LEFT HAND (S05-S06)!
+    # 3. Fix 1: SOFT ROUNDED WHITE DIAPER with small blue tape squares (NO cardboard box!)
+    #    rotation_euler=(1.38, 0, 0) cancels the arm's -1.38 pitch so the diaper faces the camera upright!
     diaper = bpy.data.objects.new("GiantDiaperRoot", None)
     bpy.context.scene.collection.objects.link(diaper)
     diaper.parent = table_brother.hand_sockets["l_arm"]
-    diaper.location = (-0.04, -0.08, 0.08)
-    diaper.rotation_euler = (-1.15, 0.0, 0.12)
-    add_box("DiaperWaistBox", (0, 0, 0.10), (0.52, 0.18, 0.14), m_diaper_white, parent=diaper)
-    add_box("DiaperBodyBox", (0, 0, -0.04), (0.44, 0.17, 0.18), m_diaper_white, parent=diaper)
-    add_box("DiaperBottomBox", (0, 0, -0.16), (0.24, 0.16, 0.12), m_diaper_white, parent=diaper)
-    add_box("DiaperBand", (0, -0.095, 0.13), (0.52, 0.025, 0.075), m_diaper_band, parent=diaper)
-    add_box("DiaperTabL", (-0.24, -0.11, 0.13), (0.11, 0.03, 0.065), m_diaper_tab, parent=diaper)
-    add_box("DiaperTabR", (0.24, -0.11, 0.13), (0.11, 0.03, 0.065), m_diaper_tab, parent=diaper)
-    add_torus("DiaperPinL", (-0.17, -0.115, 0.02), 0.045, 0.012, m_pin_gold, rot=(math.pi / 2, 0, 0.25), parent=diaper)
-    add_torus("DiaperPinR", (0.17, -0.115, 0.02), 0.045, 0.012, m_pin_gold, rot=(math.pi / 2, 0, -0.25), parent=diaper)
+    diaper.location = (0.04, 0.02, -0.06)
+    diaper.rotation_euler = (1.38, 0.0, -0.10)
+    # Soft pillowy rounded rectangle silhouette built from smooth stretched spheres (zero sharp box corners!)
+    add_sphere("DiaperPillowTop", (0, 0, 0.06), 0.20, m_diaper_white, scale=(1.32, 0.42, 0.65), parent=diaper)
+    add_sphere("DiaperPillowBot", (0, 0, -0.08), 0.16, m_diaper_white, scale=(0.88, 0.46, 0.80), parent=diaper)
+    add_sphere("DiaperHipL", (-0.16, 0, 0.04), 0.11, m_diaper_white, scale=(0.90, 0.55, 0.90), parent=diaper)
+    add_sphere("DiaperHipR", ( 0.16, 0, 0.04), 0.11, m_diaper_white, scale=(0.90, 0.55, 0.90), parent=diaper)
+    # Soft light-blue printed front waistband + two small blue tape squares on left/right hips
+    add_sphere("DiaperSoftBand", (0, -0.072, 0.105), 0.18, m_diaper_band, scale=(1.22, 0.12, 0.22), parent=diaper)
+    add_box("DiaperTapeL", (-0.21, -0.082, 0.075), (0.078, 0.022, 0.056), m_diaper_tab, parent=diaper)
+    add_box("DiaperTapeR", ( 0.21, -0.082, 0.075), (0.078, 0.022, 0.056), m_diaper_tab, parent=diaper)
+    add_torus("DiaperPinL", (-0.14, -0.092, -0.01), 0.036, 0.009, m_pin_gold, rot=(math.pi / 2, 0, 0.20), parent=diaper)
+    add_torus("DiaperPinR", ( 0.14, -0.092, -0.01), 0.036, 0.009, m_pin_gold, rot=(math.pi / 2, 0, -0.20), parent=diaper)
 
-    # 4. Fix 2: PINK PACIFIER (circle shield + pull-ring handle + golden nipple + sparkles) in RED-HAIRED BROTHER's RIGHT HAND (S05-S06)!
+    # 4. Fix 1: FLAT CIRCULAR PINK PACIFIER with clear ring handle (NO tea kettle!)
+    #    rotation_euler=(1.38, 0, 0) keeps the flat pink circle facing straight at the camera!
     pacifier = bpy.data.objects.new("SparklyPacifierRoot", None)
     bpy.context.scene.collection.objects.link(pacifier)
     pacifier.parent = table_brother.hand_sockets["r_arm"]
-    pacifier.location = (0.04, -0.08, 0.10)
-    pacifier.rotation_euler = (-1.15, 0.0, -0.28)
-    add_cyl("PaciCircleShield", (0, 0, 0), 0.18, 0.045, m_paci_pink, rot=(math.pi / 2, 0, 0), parent=pacifier)
-    add_sphere("PaciCenterKnob", (0, -0.045, 0), 0.075, m_paci_pink, parent=pacifier)
-    add_torus("PaciHandleRing", (0, -0.08, -0.13), 0.12, 0.028, m_paci_pink, rot=(0.25, 0, 0), parent=pacifier)
-    add_cyl("PaciNipStem", (0, 0.08, 0), 0.044, 0.14, m_paci_nip, rot=(math.pi / 2, 0, 0), parent=pacifier)
-    add_sphere("PaciNipBulb", (0, 0.17, 0), 0.068, m_paci_nip, scale=(1.0, 1.25, 1.0), parent=pacifier)
-    for si, (sx, sz) in enumerate([(-0.11, 0.08), (0.11, 0.08), (-0.11, -0.06), (0.11, -0.06), (0.0, 0.11)]):
-        add_sphere(f"PaciGem_{si}", (sx, -0.045, sz), 0.024, m_paci_spark, parent=pacifier)
+    pacifier.location = (-0.04, 0.02, -0.06)
+    pacifier.rotation_euler = (1.38, 0.0, 0.15)
+    # Flat pink circular shield disc + small raised center knob
+    add_cyl("PaciFlatDisc", (0, 0, 0.02), 0.175, 0.024, m_paci_pink, rot=(math.pi / 2, 0, 0), parent=pacifier)
+    add_cyl("PaciFlatRim", (0, -0.005, 0.02), 0.145, 0.026, m_paci_pink, rot=(math.pi / 2, 0, 0), parent=pacifier)
+    add_sphere("PaciCenterKnob", (0, -0.028, 0.02), 0.055, m_paci_pink, scale=(1.0, 0.55, 1.0), parent=pacifier)
+    # Clean open circular ring handle hanging right below the center knob (facing camera!)
+    add_torus("PaciRingHandle", (0, -0.042, -0.095), 0.095, 0.022, m_paci_pink, rot=(math.pi / 2 - 0.18, 0, 0), parent=pacifier)
+    # Small amber silicone nipple tucked behind the disc (never looks like a tea kettle spout!)
+    add_sphere("PaciNippleBack", (0, 0.075, 0.02), 0.048, m_paci_nip, scale=(0.85, 1.45, 0.85), parent=pacifier)
+    # Crisp sparkling gems around the flat pink circle face
+    for si, (sx, sz) in enumerate([(-0.105, 0.085), (0.105, 0.085), (-0.115, -0.030), (0.115, -0.030), (0.0, 0.130)]):
+        add_sphere(f"PaciGem_{si}", (sx, -0.020, sz), 0.018, m_paci_spark, parent=pacifier)
 
     # 5. Fix 3: GF's PINK MILKSHAKE CUP — clearly visible in GF's right hand (S01-S08), drops & splashes on floor in S09!
     milkshake_hand = bpy.data.objects.new("MilkshakeHandRoot", None)
@@ -875,17 +1013,34 @@ def build_props_and_fx(narrator, table_brother, gf):
     milkshake_hand.rotation_euler = (-1.15, 0.0, 0.0)
 
     def build_milkshake_meshes(prefix, parent):
-        add_cone(f"{prefix}_Cup", (0, 0, 0.08), 0.075, 0.115, 0.34, m_shake_pink, parent=parent)
-        add_sphere(f"{prefix}_Whip", (0, 0, 0.27), 0.105, m_shake_whip, scale=(1.0, 1.0, 0.72), parent=parent)
-        add_cyl(f"{prefix}_Straw", (0.025, 0, 0.38), 0.016, 0.22, m_straw_red, rot=(0.15, 0.18, 0), parent=parent)
+        add_cone(f"{prefix}_Cup", (0, 0, 0.08), 0.072, 0.108, 0.32, m_shake_whip, parent=parent)
+        add_cyl(f"{prefix}_Band", (0, 0, 0.12), 0.095, 0.11, m_shake_pink, parent=parent)
+        add_sphere(f"{prefix}_Whip", (0, 0, 0.26), 0.098, m_shake_pink, scale=(1.0, 1.0, 0.70), parent=parent)
+        add_cyl(f"{prefix}_Straw", (0.022, 0, 0.36), 0.015, 0.20, m_straw_red, rot=(0.15, 0.18, 0), parent=parent)
 
     build_milkshake_meshes("ShakeHand", milkshake_hand)
 
     milkshake_drop = bpy.data.objects.new("MilkshakeDropRoot", None)
     bpy.context.scene.collection.objects.link(milkshake_drop)
     build_milkshake_meshes("ShakeDrop", milkshake_drop)
-    puddle = add_cyl("MilkshakePuddle", (-1.55, -0.35, 0.012), 0.52, 0.02, m_shake_pink, verts=32)
-    splash_drops = [add_sphere(f"ShakeSplash_{i}", (-1.55, -0.35, 0.12), 0.095 + (i % 2) * 0.025, m_shake_pink) for i in range(6)]
+
+    # Fix 2: Small irregular pink splash shape (max radius ~0.35m, well under 0.5m, NOT a huge pool!)
+    puddle = bpy.data.objects.new("MilkshakeSplashPuddle", None)
+    bpy.context.scene.collection.objects.link(puddle)
+    puddle.location = (-1.42, -0.42, 0.010)
+    splash_lobes = [
+        ( 0.00,  0.00, 0.20, 0.16),
+        ( 0.16, -0.07, 0.13, 0.10),
+        (-0.15,  0.08, 0.12, 0.11),
+        ( 0.09,  0.14, 0.10, 0.08),
+        (-0.11, -0.13, 0.09, 0.11),
+        ( 0.24,  0.04, 0.05, 0.05),
+        (-0.22, -0.02, 0.05, 0.04),
+    ]
+    for li, (lx, ly, rx, ry) in enumerate(splash_lobes):
+        ob = add_cyl(f"SplashLobe_{li}", (lx, ly, 0.0), 1.0, 0.014, m_shake_pink, verts=20, parent=puddle)
+        ob.scale = (rx, ry, 1.0)
+    splash_drops = [add_sphere(f"ShakeSplash_{i}", (-1.42, -0.42, 0.10), 0.045 + (i % 2) * 0.018, m_shake_pink) for i in range(6)]
 
     # 6. Rule 8: Blue Sweat Drop parented directly to NARRATOR's HEAD PIVOT at temple level (+0.02 forward!)
     bpy.context.view_layer.update()
@@ -1102,15 +1257,17 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
         pop_visible(lb, sec(18.90) + bi * 2, frame_off=sec(21.11), target_scale=(1, 1, 1))
 
     # S09 (21.11 - 22.35s): "My girlfriend dropped her milkshake..."
-    # Fix 3: GF TURNING AWAY (rot_z=1.18 toward EXIT, NOT kneeling!) as milkshake cup falls & splashes into pink puddle!
-    narrator.place(sec(21.11), (-0.35, 0.25, 0.0), rot_z=0.0)
-    gf.place(sec(21.11), (-1.85, -0.25, 0.0), rot_z=1.18)
-    gf.pose(sec(21.11), "turn_drop", head_yaw=-0.25)
-    set_hierarchy_hidden(props["milkshake_hand"], sec(21.15) - 1, False)
-    set_hierarchy_hidden(props["milkshake_hand"], sec(21.15), True)
-    pop_visible(props["milkshake_drop"], sec(21.15), target_scale=(1, 1, 1))
-    key_pose_loc_rot(props["milkshake_drop"], sec(21.15), loc=(-1.55, -0.45, 0.92), rot=(0.2, 0.1, 0), interp="BEZIER")
-    key_pose_loc_rot(props["milkshake_drop"], sec(21.45), loc=(-1.55, -0.35, 0.08), rot=(1.55, 0.35, 0.4), interp="CONSTANT")
+    # Fix 2: GF recoils & turns away with SHOCKED face (wide eyes, open mouth), empty hands, cup tumbling into small splash!
+    narrator.place(sec(21.11), (-0.15, 0.35, 0.0), rot_z=0.0)
+    gf.place(sec(21.11), (-1.90, -0.25, 0.0), rot_z=0.52)
+    gf.pose(sec(21.11), "turn_drop", head_yaw=-0.18)
+    set_hierarchy_hidden(props["milkshake_hand"], sec(21.11) - 1, False)
+    set_hierarchy_hidden(props["milkshake_hand"], sec(21.11), True)
+    pop_visible(props["milkshake_drop"], sec(21.11), target_scale=(1, 1, 1))
+    # Cup falls & tumbles sideways right above the splash at frame 648 (21.57s), then lands beside splash at 21.75s!
+    key_pose_loc_rot(props["milkshake_drop"], sec(21.11), loc=(-1.48, -0.45, 0.96), rot=(0.35, 0.25, 0.10), interp="BEZIER")
+    key_pose_loc_rot(props["milkshake_drop"], sec(21.55), loc=(-1.42, -0.44, 0.26), rot=(1.32, 0.55, 0.35), interp="BEZIER")
+    key_pose_loc_rot(props["milkshake_drop"], sec(21.75), loc=(-1.38, -0.42, 0.09), rot=(1.58, 0.65, 0.45), interp="CONSTANT")
     pop_visible(props["puddle"], sec(21.45), target_scale=(1, 1, 1))
 
     for i, sd in enumerate(props["splash_drops"]):
@@ -1122,8 +1279,8 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
         set_hierarchy_hidden(sd, f_on, False)
         set_hierarchy_hidden(sd, f_off, True)
         ang = i * (2 * math.pi / len(props["splash_drops"]))
-        x0, y0, z0 = -1.55, -0.35, 0.08
-        x1, y1, z1 = -1.55 + math.cos(ang) * 0.46, -0.35 + math.sin(ang) * 0.46, 0.38
+        x0, y0, z0 = -1.42, -0.42, 0.06
+        x1, y1, z1 = -1.42 + math.cos(ang) * 0.28, -0.42 + math.sin(ang) * 0.28, 0.28
         key_pose_loc_rot(sd, max(1, f_on - 1), loc=(x0, y0, z0), scale=(0.001, 0.001, 0.001), interp="CONSTANT")
         key_pose_loc_rot(sd, f_on, loc=(x0, y0, z0), scale=(1.0, 1.0, 1.0), interp="BEZIER")
         key_pose_loc_rot(sd, f_mid, loc=((x0 + x1) * 0.5, (y0 + y1) * 0.5, z1), scale=(1.0, 1.0, 1.0), interp="BEZIER")
@@ -1161,7 +1318,7 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
     gf.set_faces([
         (sec(0.0),   "smile"),
         (sec(6.03),  "shocked"),
-        (sec(21.11), "disgust"),
+        (sec(21.11), "shocked"),
     ])
 
     # =========================================================================
@@ -1244,8 +1401,13 @@ def main():
     table_brother = ActorRig("TableBrother", build_hero_red(), target_height=1.88)
     attach_sunglasses_to_actor(table_brother)
     narrator = ActorRig("Narrator", build_hero_brother(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroNarrator"), target_height=1.86)
-    clean_narrator_no_cap(narrator)
+    style_narrator_main_hero(narrator)
     gf = ActorRig("GF", build_hero_gf(location=(0, 0, 0), rot_z=0.0, default_face="smile", name="HeroGF"), target_height=1.78)
+    # Remove any default white purse/book prop from GF's hand so she ONLY holds her milkshake cup (and empty hands when dropped!)
+    for obj in walk_descendants(gf.root):
+        if obj.type == "MESH" and any(k in obj.name.lower() for k in ("bag", "purse", "book", "phone", "clutch", "box", "prop")):
+            obj.hide_viewport = True
+            obj.hide_render = True
 
     props = build_props_and_fx(narrator, table_brother, gf)
     cam_rig, cam, cdata, tgt = build_camera()
