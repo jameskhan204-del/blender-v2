@@ -602,11 +602,13 @@ class ActorRig:
                 continue
             cx = (mn.x + mx.x) * 0.5
             cz = (mn.z + mx.z) * 0.5
-            if abs(cx) < 0.14:
-                continue
             if cz > self.height * 0.43:
+                if abs(cx) < 0.14:
+                    continue
                 key = "r_arm" if cx < 0 else "l_arm"
             else:
+                if abs(cx) < 0.06:
+                    continue
                 key = "r_leg" if cx < 0 else "l_leg"
             self.limb_groups[key].append(o)
 
@@ -974,17 +976,17 @@ def build_props_and_fx(narrator, table_brother, gf):
     diaper.parent = table_brother.hand_sockets["l_arm"]
     diaper.location = (0.04, 0.02, -0.06)
     diaper.rotation_euler = (1.38, 0.0, -0.10)
-    # Soft pillowy rounded rectangle silhouette built from smooth stretched spheres (zero sharp box corners!)
-    add_sphere("DiaperPillowTop", (0, 0, 0.06), 0.20, m_diaper_white, scale=(1.32, 0.42, 0.65), parent=diaper)
-    add_sphere("DiaperPillowBot", (0, 0, -0.08), 0.16, m_diaper_white, scale=(0.88, 0.46, 0.80), parent=diaper)
-    add_sphere("DiaperHipL", (-0.16, 0, 0.04), 0.11, m_diaper_white, scale=(0.90, 0.55, 0.90), parent=diaper)
-    add_sphere("DiaperHipR", ( 0.16, 0, 0.04), 0.11, m_diaper_white, scale=(0.90, 0.55, 0.90), parent=diaper)
-    # Soft light-blue printed front waistband + two small blue tape squares on left/right hips
-    add_sphere("DiaperSoftBand", (0, -0.072, 0.105), 0.18, m_diaper_band, scale=(1.22, 0.12, 0.22), parent=diaper)
-    add_box("DiaperTapeL", (-0.21, -0.082, 0.075), (0.078, 0.022, 0.056), m_diaper_tab, parent=diaper)
-    add_box("DiaperTapeR", ( 0.21, -0.082, 0.075), (0.078, 0.022, 0.056), m_diaper_tab, parent=diaper)
-    add_torus("DiaperPinL", (-0.14, -0.092, -0.01), 0.036, 0.009, m_pin_gold, rot=(math.pi / 2, 0, 0.20), parent=diaper)
-    add_torus("DiaperPinR", ( 0.14, -0.092, -0.01), 0.036, 0.009, m_pin_gold, rot=(math.pi / 2, 0, -0.20), parent=diaper)
+    # Flattened rounded diaper silhouette (clean flat folded diaper shape with blue waistband & tape squares!)
+    add_sphere("DiaperFlatTop", (0, 0, 0.06), 0.20, m_diaper_white, scale=(1.28, 0.22, 0.62), parent=diaper)
+    add_sphere("DiaperFlatBot", (0, 0, -0.09), 0.15, m_diaper_white, scale=(0.82, 0.24, 0.78), parent=diaper)
+    add_sphere("DiaperHipL", (-0.16, 0, 0.04), 0.105, m_diaper_white, scale=(0.88, 0.28, 0.86), parent=diaper)
+    add_sphere("DiaperHipR", ( 0.16, 0, 0.04), 0.105, m_diaper_white, scale=(0.88, 0.28, 0.86), parent=diaper)
+    # Crisp light-blue waistband + small blue fastening tape squares + gold safety pins
+    add_box("DiaperSoftBand", (0, -0.044, 0.11), (0.44, 0.018, 0.062), m_diaper_band, parent=diaper)
+    add_box("DiaperTapeL", (-0.20, -0.052, 0.072), (0.076, 0.020, 0.054), m_diaper_tab, parent=diaper)
+    add_box("DiaperTapeR", ( 0.20, -0.052, 0.072), (0.076, 0.020, 0.054), m_diaper_tab, parent=diaper)
+    add_torus("DiaperPinL", (-0.13, -0.058, -0.01), 0.035, 0.009, m_pin_gold, rot=(math.pi / 2, 0, 0.20), parent=diaper)
+    add_torus("DiaperPinR", ( 0.13, -0.058, -0.01), 0.035, 0.009, m_pin_gold, rot=(math.pi / 2, 0, -0.20), parent=diaper)
 
     # 4. Fix 1: FLAT CIRCULAR PINK PACIFIER with clear ring handle (NO tea kettle!)
     #    rotation_euler=(1.38, 0, 0) keeps the flat pink circle facing straight at the camera!
@@ -1259,8 +1261,8 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
     # S09 (21.11 - 22.35s): "My girlfriend dropped her milkshake..."
     # Fix 2: GF recoils & turns away with SHOCKED face (wide eyes, open mouth), empty hands, cup tumbling into small splash!
     narrator.place(sec(21.11), (-0.15, 0.35, 0.0), rot_z=0.0)
-    gf.place(sec(21.11), (-1.90, -0.25, 0.0), rot_z=0.52)
-    gf.pose(sec(21.11), "turn_drop", head_yaw=-0.18)
+    gf.place(sec(21.11), (-1.90, -0.25, 0.0), rot_z=0.32)
+    gf.pose(sec(21.11), "turn_drop", head_yaw=-0.10)
     set_hierarchy_hidden(props["milkshake_hand"], sec(21.11) - 1, False)
     set_hierarchy_hidden(props["milkshake_hand"], sec(21.11), True)
     pop_visible(props["milkshake_drop"], sec(21.11), target_scale=(1, 1, 1))
@@ -1342,7 +1344,7 @@ def animate_episode(narrator, table_brother, gf, world_objs, props, cam_rig, cam
         # S08: Approved stylish mall-goers recording on phones with Laugh VFX bubbles (-5.5 deg tilt!)
         (18.86, 21.11, (3.62, -4.65, 1.38),  (3.62, -4.32, 1.38),  (3.62, -0.25, 1.22),  (3.62, -0.25, 1.22),  30, 32, -5.5, None, 0.0),
         # S09: GF turning away in disgust as milkshake falls & splashes into pink puddle on floor (+7 deg tilt!)
-        (21.11, 22.35, (-1.75, -3.65, 1.15), (-1.75, -3.38, 1.15), (-1.70, -0.28, 0.88), (-1.70, -0.28, 0.88), 35, 38,  7.0, None, 0.0),
+        (21.11, 22.35, (-1.72, -3.35, 1.18), (-1.72, -3.08, 1.18), (-1.68, -0.28, 0.94), (-1.68, -0.28, 0.94), 37, 40,  7.0, None, 0.0),
         # S10: Low-angle side-rear sprint shot — GF mid-stride SPRINTING toward the framed glass Mall EXIT doors!
         (22.35, 24.10, (5.85, -4.15, 1.18),  (6.25, -3.85, 1.18),  (7.85, -0.25, 1.28),  (8.35, -0.25, 1.28),  30, 32,  0.0, None, 0.0),
         # S11: Chest-up CTA close-up of Narrator shrugging in mall food court with temple sweat drop (level 0 deg)
