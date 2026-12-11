@@ -99,28 +99,30 @@ jobs:
         run: curl --fail --location --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
       - name: Install headless software OpenGL
         run: |
-          ready() {
-            command -v xvfb-run >/dev/null && grep -Fq 'libGL.so.1 ' <<<"$(ldconfig -p)"
-          }
-          common=(libglx-mesa0 libxi6 libxrender1 libxfixes3 libxxf86vm1 libxkbcommon0 libsm6 libice6)
-          for attempt in 1 2 3; do
-            if ready; then echo 'OpenGL ready'; exit 0; fi
-            echo "Preparing OpenGL (attempt $attempt of 3)"
-            sudo rm -rf /var/lib/apt/lists/* || echo 'Could not clear apt lists'
-            for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-              if [[ -f "$source" ]] && grep -Fq azure.archive.ubuntu.com "$source"; then
-                sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' "$source" || echo 'Could not switch mirror'
-              fi
-            done
-            sudo apt-get update -o Acquire::Retries=3 --fix-missing || echo 'Package index refresh incomplete'
-            if ! sudo apt-get install -y --no-install-recommends --ignore-missing xvfb libgl1 libegl1 libegl-mesa0 "${common[@]}"; then
-              sudo apt-get install -y --no-install-recommends --ignore-missing xvfb libgl1 "${common[@]}" || echo 'Fallback install incomplete'
+          for source in /etc/apt/sources.list /etc/apt/sources.list.d/*; do
+            if [[ -f "$source" ]] && grep -Fq azure.archive.ubuntu.com "$source"; then
+              sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' "$source"
             fi
-            if ready; then echo 'OpenGL ready'; exit 0; fi
-            if (( attempt < 3 )); then sleep 8; fi
           done
-          echo '::warning::OpenGL prerequisites still appear incomplete; continuing to the render step.'
-          exit 0
+          ready() {
+            local libs
+            libs=$(ldconfig -p) && command -v xvfb-run >/dev/null &&
+              grep -Fq 'libEGL.so.1 ' <<<"$libs" && grep -Fq 'libGL.so.1 ' <<<"$libs" &&
+              python3 -c 'import ctypes; ctypes.CDLL("libEGL.so.1"); ctypes.CDLL("libGL.so.1")'
+          }
+          for attempt in 1 2 3 4; do
+            echo "Installing OpenGL prerequisites (attempt $attempt of 4)"
+            if sudo rm -rf /var/lib/apt/lists/* &&
+               sudo apt-get update -o Acquire::Retries=3 &&
+               sudo apt-get install -y --no-install-recommends xvfb libgl1 libegl1 libegl-mesa0 libglx-mesa0 libxi6 libxrender1 libxfixes3 libxxf86vm1 libxkbcommon0 libsm6 libice6 &&
+               ready; then
+              echo 'OpenGL ready'
+              exit 0
+            fi
+            if (( attempt < 4 )); then sleep 6; fi
+          done
+          echo '::error::OpenGL setup failed after four attempts; xvfb-run and loadable libEGL.so.1 and libGL.so.1 are required.'
+          exit 1
       - name: Render frame range
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
