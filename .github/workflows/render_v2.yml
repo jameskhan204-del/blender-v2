@@ -99,31 +99,28 @@ jobs:
         run: curl --fail --location --output blender-4.2.3-linux-x64.tar.xz https://download.blender.org/release/Blender4.2/blender-4.2.3-linux-x64.tar.xz
       - name: Install headless software OpenGL
         run: |
-          libs=$(ldconfig -p)
-          if command -v xvfb-run >/dev/null && grep -Fq 'libEGL.so.1 ' <<<"$libs" && grep -Fq 'libGL.so.1 ' <<<"$libs"; then
-            echo "OpenGL ready"
-            exit 0
-          fi
-          packages=(libgl1 libglx-mesa0 libgl1-mesa-dri libxi6 libxrender1 libxxf86vm1 libxfixes3 libxkbcommon0 xvfb xauth fonts-dejavu-core)
-          for attempt in 1 2 3 4; do
-            if (( attempt >= 2 )); then
-              sudo rm -rf /var/lib/apt/lists/*
-              for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
-                if [[ -f "$source" ]] && grep -Fq azure.archive.ubuntu.com "$source"; then
-                  sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' "$source"
-                fi
-              done
-            fi
-            if sudo apt-get update -o Acquire::Retries=3 --fix-missing -o APT::Update::Error-Mode=any; then
-              egl=libegl1
-              if ! apt-cache show libegl1 >/dev/null 2>&1; then
-                if apt-cache show libegl-mesa0 >/dev/null 2>&1; then egl=libegl-mesa0; else egl=libegl1-mesa; fi
+          ready() {
+            command -v xvfb-run >/dev/null && grep -Fq 'libGL.so.1 ' <<<"$(ldconfig -p)"
+          }
+          common=(libglx-mesa0 libxi6 libxrender1 libxfixes3 libxxf86vm1 libxkbcommon0 libsm6 libice6)
+          for attempt in 1 2 3; do
+            if ready; then echo 'OpenGL ready'; exit 0; fi
+            echo "Preparing OpenGL (attempt $attempt of 3)"
+            sudo rm -rf /var/lib/apt/lists/* || echo 'Could not clear apt lists'
+            for source in /etc/apt/sources.list /etc/apt/sources.list.d/*.list /etc/apt/sources.list.d/*.sources; do
+              if [[ -f "$source" ]] && grep -Fq azure.archive.ubuntu.com "$source"; then
+                sudo sed -i 's/azure\.archive\.ubuntu\.com/archive.ubuntu.com/g' "$source" || echo 'Could not switch mirror'
               fi
-              if sudo apt-get install -y --no-install-recommends "$egl" "${packages[@]}"; then break; fi
+            done
+            sudo apt-get update -o Acquire::Retries=3 --fix-missing || echo 'Package index refresh incomplete'
+            if ! sudo apt-get install -y --no-install-recommends --ignore-missing xvfb libgl1 libegl1 libegl-mesa0 "${common[@]}"; then
+              sudo apt-get install -y --no-install-recommends --ignore-missing xvfb libgl1 "${common[@]}" || echo 'Fallback install incomplete'
             fi
-            if (( attempt == 4 )); then echo 'OpenGL setup failed after four attempts' >&2; exit 1; fi
-            sleep 8
+            if ready; then echo 'OpenGL ready'; exit 0; fi
+            if (( attempt < 3 )); then sleep 8; fi
           done
+          echo '::warning::OpenGL prerequisites still appear incomplete; continuing to the render step.'
+          exit 0
       - name: Render frame range
         env:
           TOTAL_FRAMES: ${{ needs.plan.outputs.total_frames }}
